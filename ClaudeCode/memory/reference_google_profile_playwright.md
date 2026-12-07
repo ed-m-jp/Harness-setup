@@ -1,13 +1,13 @@
 ---
 name: reference-google-profile-playwright
-description: Personal WSL playwright-cli Chrome profile pre-logged-into Google (edward.maire@zaiko.io) — paths + reuse commands
+description: Personal WSL playwright-cli Chrome profile pre-logged-into Google (edward.maire@xxxxx.io) — paths + reuse commands
 metadata:
   type: reference
 ---
 
 A persistent, Google-logged-in Chrome profile exists for driving `playwright-cli`, set up 2026-06-25. **Personal only** — the user explicitly does NOT want this in the project skill or the global `playwright-cli` skill. Everything runs **inside WSL with Linux browsers** (no Windows browser).
 
-**Profile:** `~/.pw-profiles/google-chrome` — system `/usr/bin/google-chrome`, signed in as `edward.maire@zaiko.io`. Holds live Google session tokens → treat as a credential, keep outside any repo, never commit.
+**Profile:** `~/.pw-profiles/google-chrome` — system `/usr/bin/google-chrome`, signed in as `edward.maire@xxxxx.io`. Holds live Google session tokens → treat as a credential, keep outside any repo, never commit.
 
 **How it was bootstrapped (one-time):** launched the *real* (non-automation) Chrome so Google's bot detection didn't block the login, then quit to flush cookies:
 `/usr/bin/google-chrome --user-data-dir=$HOME/.pw-profiles/google-chrome --no-first-run --no-default-browser-check https://accounts.google.com/` → log in → fully quit (Ctrl+Q).

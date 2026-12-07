@@ -1,4 +1,4 @@
-# Browser QA — Zaiko
+# Browser QA — xxxxx
 
 Environment guidance injected before browser-driving tool calls (chrome-devtools MCP **and** `playwright-cli` Bash commands).
 
@@ -10,7 +10,7 @@ needs a display — WSLg provides `DISPLAY=:0` in this WSL setup.
 
 ## Turnstile
 
-On zaiko.dev, zaiko.app, creators.zaiko.dev, and creators.zaiko.app, ignore Cloudflare Turnstile. It is
+On xxxxx.dev, xxxxx.app, creators.xxxxx.dev, and creators.xxxxx.app, ignore Cloudflare Turnstile. It is
 non-blocking in these environments — do not wait on it, retry it, or treat
 its presence as a failure. Continue the flow as if it weren't there.
 
