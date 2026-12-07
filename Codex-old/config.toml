@@ -73,25 +73,25 @@ exclude = [
 # Trusted Projects
 # =============================================================================
 
-[projects."/home/edward_maire/workProjects/zaikoio"]
+[projects."/home/edward_maire/workProjects/xxxxxio"]
 trust_level = "trusted"
 
-[projects."/home/edward_maire/projects/zaikoio"]
+[projects."/home/edward_maire/projects/xxxxxio"]
 trust_level = "trusted"
 
-[projects."/mnt/c/Users/edward.maire/PhpstormProjects/zaikoio"]
+[projects."/mnt/c/Users/edward.maire/PhpstormProjects/xxxxxio"]
 trust_level = "trusted"
 
 [projects."/mnt/c/Users/edward.maire/PhpstormProjects/access-queue"]
 trust_level = "trusted"
 
-[projects."/mnt/c/Users/edward.maire/PhpstormProjects/zaikolive"]
+[projects."/mnt/c/Users/edward.maire/PhpstormProjects/xxxxxlive"]
 trust_level = "trusted"
 
 [projects."/mnt/c/Users/edward.maire/perso/Code-Scope"]
 trust_level = "trusted"
 
-[projects.'\\?\C:\Users\edward.maire\PhpstormProjects\zaikoio']
+[projects.'\\?\C:\Users\edward.maire\PhpstormProjects\xxxxxio']
 trust_level = "trusted"
 
 [projects."C:\\Users\\edward.maire"]

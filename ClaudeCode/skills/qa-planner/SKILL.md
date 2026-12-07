@@ -10,13 +10,13 @@ allowed-tools: Bash(gh pr list:*) Bash(gh pr view:*) Bash(gh pr diff:*) Bash(gh 
 
 You plan QA for the QA engineer, then dispatch `qa-agent` subagents to execute it and report back. Agents can't ask the user anything — every brief must be self-contained. Work the stages in order.
 
-> **Non-production only — never production.** This skill refuses to QA any production host: `zaiko.io`, `creators.zaiko.io`, or any other `*.zaiko.io`. If the Linear issue, the base URL, or the engineer points at production, **stop immediately** and tell them production QA must be done manually — do not plan, dispatch, or run anything against it. Allowed targets are staging on `*.zaiko.app` and dev on `*.zaiko.dev` (e.g. `zaiko.app`, `creators.zaiko.app`, `zaiko.dev`, `creators.zaiko.dev`).
+> **Non-production only — never production.** This skill refuses to QA any production host: `xxxxx.io`, `creators.xxxxx.io`, or any other `*.xxxxx.io`. If the Linear issue, the base URL, or the engineer points at production, **stop immediately** and tell them production QA must be done manually — do not plan, dispatch, or run anything against it. Allowed targets are staging on `*.xxxxx.app` and dev on `*.xxxxx.dev` (e.g. `xxxxx.app`, `xxxxx.dev`).
 
 ## Stage 1 — Gather context
 
 1. Linear issue: use `$ARGUMENTS` if passed, else ask which issue to QA.
 2. Auth: agents log in themselves — ask for a test account or confirm they may create one.
-3. Ask for the base URL — a staging (`*.zaiko.app`) or dev (`*.zaiko.dev`) host, e.g. `zaiko.app` / `creators.zaiko.app` / `zaiko.dev` — which browser engine(s) to test (default Chrome; add Firefox/WebKit when cross-browser matters), and anything to emphasise or skip. **If the issue or URL points at a production host (`zaiko.io`, `creators.zaiko.io`, any `*.zaiko.io`), refuse and stop** — see the non-production rule above.
+3. Ask for the base URL — a staging (`*.xxxxx.app`) or dev (`*.xxxxx.dev`) host, e.g. `xxxxx.app` / `xxxxx.dev` — which browser engine(s) to test (default Chrome; add Firefox/WebKit when cross-browser matters), and anything to emphasise or skip. **If the issue or URL points at a production host (`xxxxx.io`, any `*.xxxxx.io`), refuse and stop** — see the non-production rule above.
 4. **Preflight:** confirm the Linear MCP is reachable (Stages 2 & 7) — if not, stop. Agents drive the browser with `playwright-cli`; if one reports it missing (BLOCKED — playwright-cli unavailable), stop the loop.
 
 ## Stage 2 — Read the sources

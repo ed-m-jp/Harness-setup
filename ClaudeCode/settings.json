@@ -3,7 +3,7 @@
   "env": {
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75",
     "BASH_MAX_OUTPUT_LENGTH": "150000",
-    "WORKFLOW_LOGS_GH_OWNER": "zaikoio",
+    "WORKFLOW_LOGS_GH_OWNER": "xxxxx",
     "WORKFLOW_LOGS_ARTIFACT_URL": "https://claude.ai/artifact/8Z9aLqErhgvBgeFDLKgztg"
   },
   "permissions": {
@@ -103,7 +103,7 @@
   "autoMode": {
     "soft_deny": [
       "$defaults",
-      "Bash(playwright-cli:*zaiko.io*)",
+      "Bash(playwright-cli:*xxxx.io*)",
       "Bash(mysql:* -h *prod*)"
     ]
   }
