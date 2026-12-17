@@ -21,6 +21,13 @@ Repo-specific overrides live in each repo's `CLAUDE.override.md` (preferred) or 
 
 ---
 
+## Commits
+
+- Require an explicit request to commit or to open a PR through `/create-pr`.
+- A PR watcher wake-up permits commits, pushes, and base-branch merges only when the user has recorded standing approval for that workflow.
+
+---
+
 ## Escalation Heuristics
 
 Default to the lightest valid workflow.
