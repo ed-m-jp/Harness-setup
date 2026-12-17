@@ -14,4 +14,5 @@ Never post to Slack (send_message, reply, broadcast, schedule) before the user h
 - A prior approval of one message does not extend to the next one; re-confirm every time.
 - "Good as is / lets go / send it" on a specific shown draft counts as approval for that draft only.
 - Reading Slack (read_thread, read_channel, search) is fine without asking — this gate is for posting only.
+- Draft Slack replies in Edward's voice. Keep them short and casual, with headings or lists only when asked.
 - Same principle as commits/PRs: outward-facing actions are gated on explicit per-action confirmation.
