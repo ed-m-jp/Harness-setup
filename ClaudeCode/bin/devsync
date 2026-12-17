@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# One-shot sync from a Git working tree to a dev box.
+set -euo pipefail
+
+die() { printf 'devsync: %s\n' "$*" >&2; exit 1; }
+
+dry=0
+no_build=0
+builds=()
+while (( $# )); do
+  case $1 in
+    -n|--dry-run) dry=1 ;;
+    --no-build) no_build=1 ;;
+    -h|--help)
+      echo 'Usage: devsync [-n|--dry-run] [--no-build] [BUILD ...]'
+      exit 0 ;;
+    -*) die "Unknown option: $1" ;;
+    *) builds+=("$1") ;;
+  esac
+  shift
+done
+
+for tool in git rsync ssh flock; do
+  command -v "$tool" >/dev/null || die "Required command is missing: $tool"
+done
+root=$(git rev-parse --show-toplevel) || die 'Run this command inside a Git working tree.'
+cd "$root"
+branch=$(git branch --show-current)
+revision=$(git rev-parse --short HEAD) || die 'The repository needs an initial commit.'
+origin=$(git remote get-url origin 2>/dev/null || true)
+origin=${origin%/}
+repo=${origin##*/}
+repo=${repo##*:}
+repo=${repo%.git}
+repo=${repo:-${root##*/}}
+[[ $repo =~ ^[A-Za-z0-9._-]+$ && $repo != . && $repo != .. ]] || die 'Cannot determine a safe repository name.'
+
+config_dir=${DEVSYNC_CONF_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/devsync}
+HOST=''
+PORT=22
+KEY=''
+if [[ -f $config_dir/defaults.conf ]]; then
+  source "$config_dir/defaults.conf"
+fi
+DEST=code/$repo
+SCOPE=()
+PROTECT=()
+BUILD_ROOT=''
+BUILD_ALIASES=()
+FRONTEND=''
+NPM_DIRS=(.)
+config=$config_dir/$repo.conf
+if [[ -f $config ]]; then
+  source "$config"
+elif (( ! dry )); then
+  die "Create $config before a real sync."
+fi
+HOST=${DEVBOX_HOST:-$HOST}
+PORT=${DEVBOX_PORT:-$PORT}
+KEY=${DEVBOX_KEY:-$KEY}
+
+relative_path() {
+  [[ $1 =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ && /$1/ != */../* && /$1/ != */./* && $1 != -* ]]
+}
+[[ $HOST =~ ^([A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die "Set DEVBOX_HOST or put HOST in $config_dir/defaults.conf."
+[[ $PORT =~ ^[0-9]{1,5}$ ]] && (( 10#$PORT >= 1 && 10#$PORT <= 65535 )) || die 'Set a valid SSH port.'
+relative_path "$DEST" || die 'Set DEST to a safe path relative to the remote home directory.'
+for path in "${SCOPE[@]}"; do
+  relative_path "$path" && [[ $path != */* ]] || die "Invalid top-level SCOPE path: $path"
+done
+for path in "${NPM_DIRS[@]}"; do
+  [[ $path == . ]] || relative_path "$path" || die "Invalid NPM_DIRS path: $path"
+done
+if [[ -n $FRONTEND ]]; then
+  regex_status=0
+  [[ '' =~ $FRONTEND ]] || regex_status=$?
+  (( regex_status < 2 )) || die 'FRONTEND must be a valid Bash regular expression.'
+fi
+
+ssh_cmd=(ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=10)
+transport="ssh -p $PORT -o BatchMode=yes -o ConnectTimeout=10"
+if [[ -n $KEY ]]; then
+  [[ -f $KEY && -r $KEY && $KEY != *"'"* && $KEY != *[[:cntrl:]]* ]] || die 'Set DEVBOX_KEY or KEY to a readable SSH key file.'
+  ssh_cmd+=(-i "$KEY")
+  transport+=" -i '$KEY'"
+fi
+rsync_cmd=(rsync -rlzc --safe-links --chmod=D755,F644 --omit-dir-times --delete -e "$transport")
+
+exec 9>"${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/devsync-$UID.lock"
+flock -n 9 || die 'Another devsync is running.'
+tmp=$(mktemp -d)
+trap 'rm -f -- "$tmp/rules" "$tmp/paths" "$tmp/out" "$tmp/deletes" "$tmp/ignored"; rmdir -- "$tmp"' EXIT
+
+# Filter paths are relative to the transfer root. Escape rsync wildcard characters.
+literal_path() {
+  [[ $1 != *[[:cntrl:]\\]* ]] || die "Unsupported filename in sync: $1"
+  pattern=${1//\[/[[]}
+  pattern=${pattern//\?/[?]}
+  pattern=${pattern//\*/[*]}
+}
+
+declare -A shown_parents=()
+show_parents() {
+  local path=$1 pattern
+  while [[ $path == */* ]]; do
+    path=${path%/*}
+    [[ -z ${shown_parents[$path]:-} ]] || break
+    shown_parents[$path]=1
+    literal_path "$path"
+    printf 'S /%s/\n' "$pattern"
+  done
+}
+
+check_ignored() {
+  local status=0
+  git check-ignore --no-index -z --stdin < "$1" > "$tmp/ignored" || status=$?
+  (( status <= 1 )) || die 'Could not check paths against Git ignore rules.'
+}
+
+if (( ${#SCOPE[@]} == 0 )); then
+  git ls-tree -z --name-only HEAD > "$tmp/paths"
+  mapfile -d '' -t SCOPE < "$tmp/paths"
+fi
+if (( ${#SCOPE[@]} )); then
+  git --literal-pathspecs ls-files --cached --others --exclude-standard -z -- "${SCOPE[@]}" > "$tmp/paths"
+else
+  : > "$tmp/paths"
+fi
+check_ignored "$tmp/paths"
+{
+  printf -- '- %s\n' '.git' '.env*' 'auth.json' '.npmrc' '.ssh' 'id_rsa*' 'id_ed25519*' \
+    '*.sql' '*.sqlite' '*.pem' '*.key' '*.p12' '*.pfx' '*.ppk' 'node_modules' 'vendor'
+  for path in "${PROTECT[@]}"; do
+    [[ -n $path && $path != *[[:cntrl:]]* ]] || die 'PROTECT entries must be nonempty rsync patterns.'
+    printf -- '- %s\n' "$path"
+  done
+
+  for name in "${builds[@]}"; do
+    [[ $name =~ ^[A-Za-z0-9_-]+$ ]] || die "Invalid build name: $name"
+    path=${BUILD_ROOT:+$BUILD_ROOT/$name}
+    for alias in "${BUILD_ALIASES[@]}"; do
+      if [[ $alias == "$name="* ]]; then
+        path=${alias#*=}
+        break
+      fi
+    done
+    relative_path "$path" && [[ -d $path && $(realpath -- "$path") == "$root/$path" ]] ||
+      die "Build folder missing or outside the working tree for $name. Check BUILD_ROOT and BUILD_ALIASES."
+    show_parents "$path"
+    printf 'P /%s/***\nS /%s/***\n' "$path" "$path"
+  done
+
+  while IFS= read -r -d '' path; do
+    literal_path "${path%/}"
+    printf -- '- /%s\n' "$pattern"
+  done < "$tmp/ignored"
+
+  while IFS= read -r -d '' path; do
+    [[ -f $path || -L $path ]] || continue
+    show_parents "$path"
+    literal_path "$path"
+    printf 'S /%s\n' "$pattern"
+  done < "$tmp/paths"
+
+  printf 'H *\n'
+} > "$tmp/rules"
+
+# A scoped sync can only delete within the configured top-level paths.
+# Keep this filter separate so the real transfer can use its exact deletion list.
+scope_rules=()
+for path in "${SCOPE[@]}"; do
+  literal_path "$path"
+  scope_rules+=(--filter="R /$pattern" --filter="R /$pattern/***")
+done
+scope_rules+=(--filter='P *')
+
+preview() {
+  LC_ALL=C.UTF-8 "${rsync_cmd[@]}" -n --out-format='%i %n' --filter="merge $tmp/rules" \
+    "${scope_rules[@]}" ./ "$HOST:$DEST/" > "$tmp/out"
+  if grep -Fq '\#' "$tmp/out"; then
+    die 'The preview contains filenames with escaped bytes. Review those paths before syncing.'
+  fi
+}
+preview
+
+# Git can also ignore destination-only files. Discover them in the dry run.
+while IFS= read -r line; do
+  [[ $line == '*deleting   '* ]] || continue
+  printf '%s\0' "${line:12}"
+done < "$tmp/out" > "$tmp/deletes"
+if [[ -s $tmp/deletes ]]; then
+  check_ignored "$tmp/deletes"
+  while IFS= read -r -d '' path; do
+    literal_path "${path%/}"
+    printf 'P /%s\n' "$pattern"
+  done < "$tmp/ignored" >> "$tmp/rules"
+  [[ ! -s $tmp/ignored ]] || preview
+fi
+
+sent=()
+deleted=()
+migrations=()
+install_php=0
+install_npm=()
+frontend=0
+while IFS= read -r line; do
+  path=${line:12}
+  case $line in
+    '*deleting   '*) deleted+=("$path") ;;
+    '>f'*|'<f'*|cL*)
+      sent+=("$path")
+      if [[ -n $FRONTEND && $path =~ $FRONTEND ]]; then
+        frontend=$((frontend + 1))
+      fi
+      [[ $path != composer.lock ]] || install_php=1
+      if [[ $line == [\<\>]f+++++++++* && $path == database/migrations/* ]]; then
+        migrations+=("$path")
+      fi
+      ;;
+  esac
+done < "$tmp/out"
+
+for dir in "${NPM_DIRS[@]}"; do
+  prefix=''
+  [[ $dir == . ]] || prefix=$dir/
+  for path in "${sent[@]}"; do
+    if [[ $path == "${prefix}package.json" || $path == "${prefix}package-lock.json" ]]; then
+      install_npm+=("$dir")
+      break
+    fi
+  done
+done
+
+state="${branch:-detached} $revision"
+[[ -z $(git --literal-pathspecs status --porcelain -- "${SCOPE[@]}") ]] || state+=' +uncommitted'
+counts="send ${#sent[@]}, delete ${#deleted[@]}, builds: ${builds[*]:-none}"
+if (( dry )); then
+  printf 'Dry run of %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts"
+  if (( ${#sent[@]} )); then printf '+ %s\n' "${sent[@]}"; fi
+  if (( ${#deleted[@]} )); then printf -- '- %s\n' "${deleted[@]}"; fi
+  if (( frontend && ${#builds[@]} == 0 && ! no_build )); then
+    echo 'Frontend changes require a build or --no-build for a real sync.'
+  fi
+  exit 0
+fi
+
+if (( frontend && ${#builds[@]} == 0 && ! no_build )); then
+  die "The sync carries $frontend frontend file(s). Pass a fresh build or use --no-build."
+fi
+
+# Authorize only deletions that survived the dry run and Git ignore checks.
+for path in "${deleted[@]}"; do
+  literal_path "${path%/}"
+  printf 'R /%s\n' "$pattern"
+done >> "$tmp/rules"
+printf 'P *\n' >> "$tmp/rules"
+status=0
+"${rsync_cmd[@]}" --filter="merge $tmp/rules" ./ "$HOST:$DEST/" || status=$?
+case $status in
+  0) printf 'Synced %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts" ;;
+  23|24) printf 'Warning: rsync exit %s. The transfer was partial; review the rsync errors above.\n' "$status" >&2 ;;
+  *) die "rsync failed (exit $status)." ;;
+esac
+
+if (( install_php )); then
+  "${ssh_cmd[@]}" "$HOST" "cd './$DEST' && nice composer install --no-interaction --no-progress"
+  echo 'Ran composer install on the box.'
+fi
+for dir in "${install_npm[@]}"; do
+  "${ssh_cmd[@]}" "$HOST" "cd './$DEST/$dir' && nice npm install --no-audit --no-fund"
+  printf 'Ran npm install on the box in %s.\n' "$dir"
+done
+if (( ${#migrations[@]} )); then
+  echo 'New migrations synced, not run:'
+  printf '  %s\n' "${migrations[@]}"
+fi

@@ -27,11 +27,12 @@ PLAYWRIGHT_HTML_OPEN=never npx playwright test --debug=cli
 
 # Attach to the test
 playwright-cli attach tw-abcdef
+# Send commands to this attached session
+playwright-cli -s=tw-abcdef snapshot
 ```
 
 Keep the test running in the background while you explore and look for a fix.
-The test is paused at the start, so you should step over or pause at a particular location
-where the problem is most likely to be.
+Use `playwright-cli -s=tw-abcdef step-over` or `playwright-cli -s=tw-abcdef pause-at tests/example.spec.ts:25` to reach the behavior you want to inspect. Use a line inside your test before it finishes.
 
 Every action you perform with `playwright-cli` generates corresponding Playwright TypeScript code.
 This code appears in the output and can be copied directly into the test. Most of the time, a specific locator or an expectation should be updated, but it could also be a bug in the app. Use your judgement.

@@ -6,7 +6,7 @@ End-to-end workflow for authoring and maintaining Playwright tests using `playwr
 - **Generate** — turn a spec into Playwright test files. Update the spec if it's vague or stale.
 - **Heal** — diagnose failing tests, fix the code, reconcile the spec with reality.
 
-All three lean on the same mechanic: run `npx playwright test --debug=cli` in the background, then `playwright-cli attach tw-XXXX` to drive the paused page interactively. See [playwright-tests.md](playwright-tests.md) for the debug/attach mechanics and [test-generation.md](test-generation.md) for how every `playwright-cli` action emits Playwright TypeScript.
+All three use the Playwright CLI debugger. Run `npx playwright test --debug=cli` in the background, attach to the printed session name, and pass that name with `-s` on subsequent commands. See [playwright-tests.md](playwright-tests.md) for debug and attach commands and [test-generation.md](test-generation.md) for using the generated TypeScript.
 
 ---
 
@@ -32,7 +32,7 @@ npm init playwright@latest
 
 ### 1.2 Prerequisite: seed test
 
-A **seed test** lands the page in the state every scenario starts from: navigation, login, feature flags, etc. Scenarios assume a fresh start _after_ the seed. `--debug=cli` pauses _inside_ this test, so the seed is where every planning and generation session begins.
+A **seed test** lands the page in the state every scenario starts from: navigation, login, feature flags, etc. Scenarios assume a fresh start *after* the seed. `--debug=cli` pauses *inside* this test, so the seed is where every planning and generation session begins.
 
 Preferred — push navigation into a fixture so scenario tests reuse it:
 
@@ -51,28 +51,29 @@ export const test = baseTest.extend({
 
 ```ts
 // tests/seed.spec.ts
-import { test } from './fixtures';
+import { test, expect } from './fixtures';
 
 test('seed', async ({ page }) => {
-  // Fixture already navigates. Empty body tells agents where to start.
+  // Pause here after the fixture has navigated.
+  await expect(page.locator('body')).toBeVisible();
 });
 ```
 
-Minimum viable alternative (no fixture) — a seed test whose body just calls `await page.goto(...)`. If no seed exists, create one that at least navigates to the app.
+Without a fixture, navigate with `await page.goto(...)` before the assertion.
 
 ### 1.3 Explore the app
 
-Launch the app via the seed in the background, attach, resume so the seed runs, then probe:
+Launch the seed in another terminal or as a background task. Attach and pause at a line after setup so the test stays open while you explore. Replace `tw-XXXX` and `LINE` with the printed session name and a line after setup in your seed:
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/seed.spec.ts --debug=cli
 # wait for "Debugging Instructions" and the session name tw-XXXX
 playwright-cli attach tw-XXXX
-playwright-cli resume                   # resume so the seed test runs fully
-playwright-cli snapshot                 # inventory of interactive elements
-playwright-cli click e5                 # follow a flow
-playwright-cli eval "location.href"     # read URL / state
-playwright-cli show --annotate          # ask the user to point at something
+playwright-cli -s=tw-XXXX pause-at tests/seed.spec.ts:LINE
+playwright-cli -s=tw-XXXX snapshot
+playwright-cli -s=tw-XXXX click e5
+playwright-cli -s=tw-XXXX eval "location.href"
+playwright-cli show --annotate
 ```
 
 Map out:
@@ -111,7 +112,6 @@ Save under `specs/<feature>.plan.md`. Use this structure:
 1. <Concrete user step>
    - expect: <observable outcome>
    - expect: <another observable outcome>
-
 2. <Next step>
    - expect: <outcome>
 
@@ -147,12 +147,13 @@ Goal: take a spec file and produce Playwright test files. Optionally update the 
 
 ### 2.2 Generate one scenario
 
-For each target scenario, in sequence (never in parallel — scenarios share the seed session):
+Start a fresh seed test for each target scenario. Replace the example file, session name, and line with those for the seed. Attach and pause after setup:
 
 ```bash
-PLAYWRIGHT_HTML_OPEN=never npx playwright test <seed-file> --debug=cli   # background
+PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/seed.spec.ts --debug=cli
+# In another terminal, after the debugger prints the session name:
 playwright-cli attach tw-XXXX
-playwright-cli resume
+playwright-cli -s=tw-XXXX pause-at tests/seed.spec.ts:LINE
 ```
 
 **Do not** just open the app url with playwright-cli — always go through the test to capture any custom setup done there.
@@ -162,10 +163,10 @@ Walk the scenario's `Steps:` one by one with `playwright-cli`, treating the spec
 Every action prints the equivalent Playwright TypeScript (see [test-generation.md](test-generation.md)):
 
 ```bash
-playwright-cli snapshot                         # find refs
-playwright-cli fill e3 "John Doe"               # -> page.getByRole('textbox', {...}).fill(...)
-playwright-cli press Enter
-playwright-cli click e7
+playwright-cli -s=tw-XXXX snapshot
+playwright-cli -s=tw-XXXX fill e3 "John Doe"
+playwright-cli -s=tw-XXXX press Enter
+playwright-cli -s=tw-XXXX click e7
 ```
 
 For each `- expect:` bullet, add an explicit assertion (see [test-generation.md](test-generation.md)).
@@ -175,7 +176,7 @@ Collect the generated code and write the test file at the path given in the spec
 ```ts
 // spec: specs/basic-operations.plan.md
 // seed: tests/seed.spec.ts
-import { test, expect } from './fixtures'; // or '@playwright/test' if no fixtures file
+import { test, expect } from './fixtures';   // or '@playwright/test' if no fixtures file
 
 test.describe('Signing in and out', () => {
   test('should sign in', async ({ page }) => {
@@ -186,10 +187,10 @@ test.describe('Signing in and out', () => {
     await page.getByRole('textbox', { name: 'username' }).fill('John Doe');
 
     // 3. Type password
-    await page.getByRole('textbox', { name: 'password' }).fill('TestPassword');
+    await page.getByLabel('password').fill('TestPassword');
 
     // 4. Press Enter to submit
-    await page.getByRole('textbox', { name: 'password' }).press('Enter');
+    await page.getByLabel('password').press('Enter');
 
     await expect(page.getByRole('heading')).toContainText('Welcome, John Doe!');
   });
@@ -205,7 +206,7 @@ Rules:
 
 ### 2.3 Generate multiple scenarios
 
-Loop 2.2 over the targeted scenarios one at a time, restarting the seed between each so every test starts from a clean page — the scenarios share the seed session, so never run them in parallel. Make sure each test run is stopped before starting the next.
+Run the scenarios sequentially by default. Stop each test run and restart the seed for the next scenario. Parallel runs need separate CLI sessions and independent application data. A unique session name keeps CLI commands separate, while test accounts and server-side data may still be shared.
 
 ### 2.4 Run generated tests
 
@@ -234,7 +235,7 @@ Record the failing `<file>:<line>` entries and process them one at a time. No pa
 Run the single failing test in debug mode in the background, then attach:
 
 ```bash
-PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/<group>/<scenario>.spec.ts:<line> --debug=cli
+PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/account/login.spec.ts:25 --debug=cli
 # wait for "Debugging Instructions" and the tw-XXXX session name
 playwright-cli attach tw-XXXX
 ```
@@ -242,10 +243,10 @@ playwright-cli attach tw-XXXX
 The test is paused at the start. Step forward / run to just before the failing action or assertion, then diagnose:
 
 ```bash
-playwright-cli snapshot                # did the element change / move / rename?
-playwright-cli console                 # app-side errors?
-playwright-cli requests                # failed request? wrong payload?
-playwright-cli show --annotate         # ask the user to point somewhere
+playwright-cli -s=tw-XXXX snapshot      # did the element change / move / rename?
+playwright-cli -s=tw-XXXX console       # app-side errors?
+playwright-cli -s=tw-XXXX requests      # failed request? wrong payload?
+playwright-cli show --annotate
 ```
 
 Common causes: selector drift, new wrapper element, label/ARIA rename, timing (transition, async load), assertion text updated in the app, test data leaking between runs.
@@ -274,15 +275,15 @@ Only after the user answers, either update the spec (intentional change) or file
 ### 3.5 Iteration and giving up
 
 - Fix failures one at a time; rerun after each.
-- If after thorough investigation you are confident the test is correct but the app is wrong _and_ the user has confirmed it's a bug: mark the test `test.fixme(...)` with a comment pointing at the user's decision or issue link. Never silently skip.
+- If after thorough investigation you are confident the test is correct but the app is wrong *and* the user has confirmed it's a bug: mark the test `test.fixme(...)` with a comment pointing at the user's decision or issue link. Never silently skip.
 
 ---
 
 ## Cross-references
 
-| For...                                         | See                                            |
-| ---------------------------------------------- | ---------------------------------------------- |
-| `--debug=cli` / attach mechanics               | [playwright-tests.md](playwright-tests.md)     |
-| How `playwright-cli` actions become TS         | [test-generation.md](test-generation.md)       |
-| Mocking requests during exploration/generation | [request-mocking.md](request-mocking.md)       |
-| Managing the CLI browser session               | [session-management.md](session-management.md) |
+| For... | See |
+|---|---|
+| `--debug=cli` / attach mechanics | [playwright-tests.md](playwright-tests.md) |
+| How `playwright-cli` actions become TS | [test-generation.md](test-generation.md) |
+| Mocking requests during exploration/generation | [request-mocking.md](request-mocking.md) |
+| Managing the CLI browser session | [session-management.md](session-management.md) |

@@ -11,8 +11,8 @@ playwright-cli route "**/*.jpg" --status=404
 # Mock with JSON body
 playwright-cli route "**/api/users" --body='[{"id":1,"name":"Alice"}]' --content-type=application/json
 
-# Mock with custom headers
-playwright-cli route "**/api/data" --body='{"ok":true}' --header="X-Custom: value"
+# Add a header to the outgoing request
+playwright-cli route "**/api/data" --header="X-Custom: value"
 
 # Remove headers from requests
 playwright-cli route "**/*" --remove-header=cookie,authorization
@@ -27,7 +27,7 @@ playwright-cli unroute
 
 ## URL Patterns
 
-```text
+```
 **/api/users           - Exact path match
 **/api/*/details       - Wildcard in path
 **/*.{png,jpg,jpeg}    - Match file extensions
@@ -39,14 +39,14 @@ playwright-cli unroute
 For conditional responses, request-body inspection, response modification, or delays:
 
 ```bash
-# Conditional response based on request body
+# Conditional response based on a JSON request body
 playwright-cli run-code "async page => {
   await page.route('**/api/login', async route => {
     const body = route.request().postDataJSON();
     if (body.username === 'admin') {
-      await route.fulfill({ body: JSON.stringify({ token: 'mock-token' }) });
+      await route.fulfill({ json: { token: 'mock-token' } });
     } else {
-      await route.fulfill({ status: 401, body: JSON.stringify({ error: 'Invalid' }) });
+      await route.fulfill({ status: 401, json: { error: 'Invalid' } });
     }
   });
 }"
@@ -69,8 +69,8 @@ playwright-cli run-code "async page => {
 # Delayed response
 playwright-cli run-code "async page => {
   await page.route('**/api/slow', async route => {
-    await new Promise(r => setTimeout(r, 3000));
-    await route.fulfill({ body: JSON.stringify({ data: 'loaded' }) });
+    await page.waitForTimeout(3000);
+    await route.fulfill({ json: { data: 'loaded' } });
   });
 }"
 ```

@@ -5,13 +5,15 @@ Capture detailed execution traces for debugging and analysis. Traces include DOM
 ## Basic Usage
 
 ```bash
+# Open a browser session before starting a trace
+playwright-cli open
+
 # Start trace recording
 playwright-cli tracing-start
 
 # Perform actions
-playwright-cli open https://example.com
-playwright-cli click e1
-playwright-cli fill e2 "test"
+playwright-cli goto https://example.com
+playwright-cli snapshot
 
 # Stop trace recording
 playwright-cli tracing-stop
@@ -19,7 +21,7 @@ playwright-cli tracing-stop
 
 ## What a Trace Captures
 
-Tracing writes a `.playwright-cli/traces/` directory containing the action log (`trace-{timestamp}.trace`), the network log (`trace-{timestamp}.network`), and a `resources/` directory of cached assets (images, fonts, stylesheets, scripts) for replay.
+Look for the path printed by `tracing-stop`. The default `.playwright-cli/traces/` directory contains the action log (`trace-{timestamp}.trace`), the network log (`trace-{timestamp}.network`), and a `resources/` directory of cached assets used for replay.
 
 Captured per step:
 
@@ -39,9 +41,11 @@ Compared to video/screenshots, a trace is the only one offering step-by-step rep
 - **Capturing evidence** — record a complete user flow for documentation.
 
 ```bash
+playwright-cli open
 playwright-cli tracing-start
-playwright-cli open https://app.example.com
-playwright-cli click e5      # this fails — trace shows DOM state at the attempt
+playwright-cli goto https://app.example.com
+playwright-cli snapshot
+# Reproduce the failing action using the target from the snapshot.
 playwright-cli tracing-stop
 ```
 
