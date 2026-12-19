@@ -1,62 +1,64 @@
 ---
 name: workflow
-description: Execution workflow, definition of done, and operational notes.
+description: Execute engineering changes and approved implementation plans through scoped, verifiable units with evidence-based completion.
 ---
 
-# Workflow
+# Engineering Workflow
 
-## Goal
+Follow the global authority, safety, execution-depth and delegation policy. This skill owns execution methodology; interview-planner owns planning, light-task-runner owns autonomous Light delivery, and create-pr owns PR operations.
 
-Keep changes small, reviewable, aligned with existing patterns and do not introduce new abstractions unless required while maintaining a clear PR narrative.
+## 1. Establish execution scope
 
-## Canonical execution rules
+Identify the outcome, constraints, affected surfaces and acceptance criteria.
 
-This file is the single source of truth for:
-- change size and scope expectations
-- refactor boundaries
-- testing requirements
-- PR discipline
-- cleanup expectations
+For Light work, keep the execution loop minimal. For Standard work, establish a compact plan. For Deep work, follow the approved interview-planner plan. Do not repeat a valid plan or require additional approval for ordinary authorized steps.
 
-Other skills may reference these rules but must not restate or override them.
+## 2. Investigate before changing
 
-## Branch & PR discipline
-- One branch per task.
-- Open a draft PR early and keep it draft until checks are green.
-- Keep commits small and atomic.
-- Ask for a ticket number if one is required; use a fallback like "no-ticket" if none exists.
+Trace relevant code, callers, data flow, contracts, existing patterns and tests. Understand the data shape, state ownership, dependencies and compatibility requirements before changing logic.
 
-## Absolute rules
-- Principles to follow: DRY, SOLID, YAGNI, KISS, no over engineering, no useless abstraction.
-- Do not commit secrets or local config files (.env, tokens, private keys, auth.json, etc.).
-- Fail fast on missing required config (no silent defaults).
-- No speculative abstractions; keep changes minimal and aligned to existing patterns.
-- Don't edit existing migrations; add new ones for schema changes.
-- Avoid drive-by dependency upgrades; keep lockfile changes scoped and justified.
-- No behavior changes without tests (or explicit justification).
-- Avoid cross-surface refactors (backend + frontend + infra) unless required.
-- After fixing the root problem, remove leftover scaffolding/temporary edits.
+For bug fixes:
 
-## Task loop
-1. Locate existing patterns (similar controllers/components/tests). Copy the pattern; don't freestyle.
-2. Make the smallest change that solves the task. No drive-by refactors.
-3. Use the appropriate persona for the task (Architect/Planner for plans, Coder for implementation, Tester for tests, Reviewers for reviews).
-4. Run the most relevant local checks (see project scripts).
-5. Update PR description with:
-   - What changed + why
-   - Test plan with exact commands run
-   - Screenshots for UI changes
-   - Notes on migrations/config/feature flags
-6. Keep PR scoped. If you have to touch adjacent/legacy surfaces do it surgically.
-7. After you fix the root problem, remove any leftover edits that are no longer necessary.
+- Reproduce the original failure on the affected surface when feasible.
+- Form hypotheses and eliminate them using evidence; identify the root cause before fixing it.
+- Capture a failing regression test before the fix when practical.
+- Remove speculative changes that evidence disproves; verify the original failure is resolved.
 
-## Definition of done
-- Diff is minimal and follows existing patterns.
-- Tests/checks run are listed with exact commands and CI is green.
-- Env/config/migration changes are documented.
-- Screenshots exist for UI changes.
+If reproduction is unavailable, explain why and distinguish a suspected cause from a confirmed cause.
 
-## Operational notes
-- Rollback mindset: keep changes easy to revert (small diffs, feature flags when risky).
-- For UI changes: include before/after screenshots and any manual verification steps.
-- For migrations: note deploy order/requirements and document any backfills with rollback steps.
+## 3. Execute in verifiable units
+
+Follow the approved sequence. For multi-phase work, complete blocking prerequisites first. Parallelize independent work only when it provides meaningful value; identify overlapping write scopes and shared mutable state, then isolate or sequence conflicting writes. Verify each meaningful phase before starting dependent phases.
+
+Keep intermediate states safe, compatible and independently verifiable. Record material deviations. Continue within approved requirements; pause for material scope expansion or unapproved risk.
+
+## 4. Implement the smallest justified change
+
+Follow project conventions and global engineering principles. Prefer deletion or simplification to needless layers, hidden state, scattered conditionals and redundant guards. Keep lockfile changes and refactoring scoped. Use existing domain structures and boundary contracts where appropriate.
+
+Remove task-introduced temporary instrumentation and scaffolding using permitted operations. Preserve unrelated work.
+
+When two or more fixes fail on the same underlying premise, stop patching that premise. State the assumption, test it directly, gather new evidence and revise the approach. Respect any task-specific correction budget.
+
+## 5. Verify
+
+Use the relevant testing, review and QA methods for the affected surface. Inspect actual results and the final diff.
+
+- Verify observable behavior, not implementation details alone.
+- Cover relevant success, failure and regression scenarios. Run applicable phase and task checks.
+- Use live verification on the affected surface where required; compilation, unrelated tests and agent self-reports are not sufficient proof.
+- For material performance risks, follow the planned baseline, metric, probe and failure threshold.
+- Record exact checks, outcomes and evidence. Report failed, skipped, blocked and inconclusive checks explicitly.
+
+## 6. Completion and delivery
+
+Distinguish implementation, verification and PR readiness:
+
+- Implementation complete: approved scope implemented and diff inspected for correctness and unintended changes.
+- Verification complete: required checks pass and evidence supports acceptance criteria. Otherwise report implemented but unverified, failed or blocked.
+- Draft PR delivery: authorized and required QA/evidence complete; follow create-pr for scoped branch, commit, push and PR operations. Never open a draft early to bypass QA.
+- Human review/merge: report actual CI status when a PR exists, without claiming unobserved success. Never mark ready or merge.
+
+For multi-PR plans, respect the approved branch strategy, dependencies and landing order. Each PR has its own evidence and human merge gate. Keep commits small and scoped when authorized.
+
+Document migration, configuration, deployment and rollback considerations when relevant. Follow project conventions and create-pr for PR descriptions; retain exact verification details in task evidence.
