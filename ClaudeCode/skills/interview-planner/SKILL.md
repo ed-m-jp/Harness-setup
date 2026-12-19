@@ -25,6 +25,8 @@ Resolve technical questions from existing evidence before asking. For consequent
 
 Ask only about unresolved material requirements, product decisions, preferences or authorization. Use compact AskUserQuestion batches when available, otherwise ask directly. Skip the interview when requirements are clear; investigate repo details yourself.
 
+Stop investigating once sufficient evidence supports the approach, material uncertainties are resolved or explicitly flagged, and completion criteria are verifiable.
+
 ## 3. Choose an approach and depth
 
 Recommend the simplest maintainable approach consistent with existing architecture. Compare alternatives only for consequential trade-offs in correctness, maintenance, performance, cost or reversibility. Explain the choice with evidence.
