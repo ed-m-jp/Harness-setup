@@ -1,6 +1,6 @@
 # Memory Index (Global)
 
-- [Collaboration Workflow](memory/feedback_workflow.md) — Plan-first, no guessing, DRY/SOLID/YAGNI, read ticket → investigate → propose → validate → implement; subagent cap 2–3
+- [Collaboration Workflow](memory/feedback_workflow.md) — Investigate first, respect ordered tasks and follow the global proportional planning, approval and delegation policy
 - [Git handling is user's responsibility](memory/feedback_git_handling.md) — work in the current branch by default. Use `/create-pr` for requested PRs and follow the standing permission for PR-watch fixes.
 - [No redundant guards on validated values](memory/feedback_no_redundant_guards.md) — once a value has passed validation, drop the `?? null` / `if (!x)` defensive checks
 - [Thin controllers](memory/feedback_thin_controllers.md) — controllers only validate inputs, call services, return response; never put domain logic or queries in a controller method
