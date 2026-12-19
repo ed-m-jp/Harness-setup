@@ -22,7 +22,7 @@ The default exit condition for an explicitly invoked implementation task is acce
 
 Follow workflow for the execution method. Keep the change minimal; reproduce bugs and confirm the mechanism where feasible. Run relevant tests, lint or static checks, and inspect actual results.
 
-Use a lightweight review of the local diff before PR creation. Check correctness, regressions, scope, security and project conventions. Delegate an independent read-only review only when it adds value. Do not require an existing PR or invoke the manual-only pull-request-review skill.
+Invoke pull-request-review in local-diff mode before PR creation, passing the task scope and comparison baseline. Review the complete intended change, including new files. The review is read-only; the Light coordinator owns any corrections outside the review skill. Delegate an independent reviewer only when it adds value. No existing PR is required. Re-review affected changes after corrections.
 
 Correct confirmed task-related defects without asking for routine approval. Re-run affected checks. At most three correction rounds across testing, review and QA after the initial implementation, or a lower user-specified limit. Each round needs new evidence or a justified hypothesis. After two attempts fail on the same premise, challenge the premise before trying again. Stop early for a genuine blocker; never retry indefinitely or broaden scope to clear a check.
 
