@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: Create a draft pull request from the work done in this conversation. Use when the user asks to create, open or make a PR.
+description: Create or update a scoped draft pull request when delivery is authorized under the global policy, including explicit Light-task-runner invocation.
 ---
 
 Turn the work done in this conversation into one draft pull request.
@@ -30,19 +30,29 @@ When any of these is unclear, ask the user with AskUserQuestion before doing any
 
 Do not guess. A wrong file or a wrong ticket in a PR costs more than one question.
 
+## Existing PR preflight
+
+Before staging, committing, pushing or changing an existing PR, resolve the repository, current branch, intended push target and base. Query open PRs for that exact head repository and branch using GitHub CLI; inspect the PR number, URL, state, draft status, head/base refs, head SHA, title, task references and diff. Distinguish a successful empty result from a failed or ambiguous lookup. Never assume a failed lookup means no PR exists.
+
+- No matching open PR: proceed with normal draft creation only if the branch and intended change are scoped to this task.
+- Existing open draft PR: proceed only if its task references and actual scope match the intended task, and the head repository, branch and base match the delivery target. For tasks without a ticket, establish the match from the task context, PR description and diff; `No Linear` or a branch name alone is not proof.
+- Non-draft PR, unrelated PR, multiple candidates, uncertain ownership or failed lookup: stop before committing or pushing and report the blocker. Do not switch branches or change draft state to work around it.
+
+Record the validated PR identity and remote head. Recheck the result before pushing; if the PR status, scope, head or target changed unexpectedly, stop. Use only the verified PR number for subsequent edits. These checks do not change the separate standing permissions for PR-watch wake-ups.
+
 ## Steps
 
 1. List the files this conversation changed. When the args give the PR's file list, that list is final: use it as is and do not ask which files belong. Run `git status --porcelain` and `git diff --cached --name-only`; report anything staged that is not ours.
 2. Collect references from the conversation: Linear links, Sentry issues, related PRs. Use full URLs.
-3. If this branch already has an open PR (`gh pr view --json url,body`), add a commit to it, push, and update its body from the fetched one, keeping what the user added, with `gh pr edit <number> --body-file <file>` plus the `--attach` flags of step 8 for any new evidence; skip step 8's create. If on the default branch, create a branch named `<ref>_<what-it-does>`: `<ref>` is the ticket in lowercase with an underscore (`xxx_12345`) or `no_linear`; `<what-it-does>` says plainly what the PR does, in lowercase words joined by `-` (`xxx_17426_performer-events-list`, `no_linear_nerv-empty-filter-default`). 40 characters max, shorter is better. No user-name prefix, not Linear's suggested name.
+3. Apply the existing PR preflight before any Git mutation. If a matching draft PR exists, fetch its body and remember its number; use steps 4–5 to commit and push, then update that PR rather than creating another in step 8. If no matching PR exists and on the default branch, create a branch named `<ref>_<what-it-does>`: `<ref>` is the ticket in lowercase with an underscore (`xxx_12345`) or `no_linear`; `<what-it-does>` says plainly what the PR does, in lowercase words joined by `-` (`xxx_17426_performer-events-list`, `no_linear_nerv-empty-filter-default`). 40 characters max, shorter is better. No user-name prefix, not Linear's suggested name.
 4. Stage only our files by explicit path, then commit with the PR title as the message (title line only). The repo's git identity is configured; use it as is.
-5. Push. If SSH fails, push over HTTPS with `-c credential.helper='!gh auth git-credential'`.
+5. Recheck the existing PR preflight against the intended push target before pushing, including the new branch if one was created. Push only the scoped change. If SSH fails, push over HTTPS with `-c credential.helper='!gh auth git-credential'`.
 6. **Evidence** comes from `.qa-evidence/` (gitignored; `qa-agent` saves screenshots as `<engine>-<name>.png` and, for flows, videos as `<engine>-<name>.webm`). Take only the files this conversation's QA run saved, as named in its report, or the folder the args give. **At least one is required**: for a small change, one screenshot of the page working is enough. With none, stop and say what QA should capture; never open the PR without evidence.
    - **Only the relevant files:** the ones that show what the PR changes: the new or fixed state, before and after when the change is visual, one per distinct surface the PR touches. Leave out login and setup steps, near-duplicates, the same view from another browser engine, and failures that were fixed since. Usually 1 to 5; a PR that touches many surfaces can take one per surface.
    - **Videos** only when they show something a still can't: a multi-step flow, an interaction, a transition. Convert each to MP4 in the scratchpad: `ffmpeg -y -loglevel error -i <file>.webm -c:v libx264 -pix_fmt yuv420p -crf 28 -preset veryfast -movflags +faststart -an <scratchpad>/<name>.mp4`. GitHub takes videos up to 10 MB on free plans: when bigger, re-encode with `-vf scale=-2:720 -crf 32`, and when still too big, leave it out and tell the user.
    - Everything is uploaded by `gh`'s `--attach` flag in step 8 (needs `gh` 2.99.0 or later: check `gh --version` first). With an older `gh`, list the files for the user to drag in and tell them to upgrade `gh`.
 7. **Reviewers**, when the args name them: resolve each to a GitHub login (an exact login, or match the name against `gh api orgs/<org>/members` and each member's `name`); ask if one is ambiguous or missing. Pass exactly those with `--reviewer a,b,c`, nobody else.
-8. Write the body to a temp file in the scratchpad and run `gh pr create --draft --title <title> --body-file <file>`, with one `--attach <absolute path>` per screenshot and per video (the MP4, not the WebM). `gh` uploads each file and replaces the same path in the body with its GitHub URL. Afterwards check `gh pr view <url> --json isDraft,reviewRequests,body` matches what was asked and the body has no local path left (each file should now be a `github.com/user-attachments/` URL). For each video, change its `![…](<url>)` line to the bare URL on its own line with `gh pr edit <number> --body-file <file>`, so GitHub shows a player. If `gh` exits non-zero after printing a PR URL, some uploads failed but the PR exists: never run create again; re-attach the missing files with `gh pr edit <number> --body-file <file> --attach …`. At most 50 files per command.
+8. Write the body to a temp file in the scratchpad. For a validated existing draft, recheck that it remains open, draft and scoped to this task, fetch its current body and preserve the user's additions; run `gh pr edit <number> --body-file <file>` with the relevant new attachments. Otherwise run `gh pr create --draft --title <title> --body-file <file>`, with one `--attach <absolute path>` per screenshot and per video (the MP4, not the WebM). `gh` uploads each file and replaces the same path in the body with its GitHub URL. Afterwards check `gh pr view <url> --json isDraft,reviewRequests,body` matches what was asked and the body has no local path left (each file should now be a `github.com/user-attachments/` URL). For each video, change its `![…](<url>)` line to the bare URL on its own line with `gh pr edit <number> --body-file <file>`, so GitHub shows a player. If `gh` exits non-zero after printing a PR URL, some uploads failed but the PR exists: never run create again; re-attach the missing files with `gh pr edit <number> --body-file <file> --attach …`. At most 50 files per command.
 9. Reply with the PR link only.
 
 ## Title

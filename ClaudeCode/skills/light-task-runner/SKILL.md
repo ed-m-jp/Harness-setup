@@ -14,6 +14,7 @@ Own the scoped task from investigation to verified delivery. Follow global polic
 - Confirm the task qualifies as Light: clear requirements, localized impact, low risk and reversible changes. File count alone is not a threshold.
 - Define observable acceptance criteria and required verification before editing.
 - Determine delivery authority. An explicit user invocation for implementation authorizes one scoped draft PR through create-pr unless the user limits delivery. Automatic invocation does not grant implementation or PR permission. Explanation and planning remain read-only; ordinary implementation without delivery authority ends at the verified diff.
+- Respect the active permission mode. If it prevents authorized implementation or delivery (including Plan Mode), report the blocker and request the appropriate permission-mode change from the user. Never switch modes or bypass restrictions yourself.
 - Inspect working-tree and staged changes. Preserve unrelated work; stop if isolation or safe scoped delivery cannot be assured.
 
 The default exit condition for an explicitly invoked implementation task is acceptance criteria supported by evidence, required QA passed, and a verified draft PR link. Do not weaken the exit condition to finish.
@@ -41,7 +42,7 @@ Do not skip required QA, fabricate screenshots, bypass environment restrictions 
 
 If draft PR delivery is authorized and all required gates pass:
 
-- Pass the scoped file list, ticket reference, base branch and current QA evidence to the actual create-pr skill. Do not bypass its branch guard, mandatory inputs or QA gates.
+- Pass the scoped file list, ticket reference, base branch and current QA evidence to the actual create-pr skill. Do not bypass its existing-PR preflight, branch guard, mandatory inputs or QA gates.
 - Before committing, stop if unrelated staged changes remain or any intended file contains unisolated unrelated edits. Never stash, reset or discard user work to make delivery possible.
 - Let create-pr create or update the appropriate scoped draft PR, commit and push within the authorized workflow. Verify the returned PR link and draft state. Existing PR-watch hooks handle subsequent events under their own standing permission and stop conditions; report if monitoring cannot be confirmed.
 - Return the PR link and any material limitation. Do not mark ready or merge.

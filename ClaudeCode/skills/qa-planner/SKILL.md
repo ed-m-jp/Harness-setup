@@ -11,7 +11,7 @@ You plan QA, then dispatch `qa-agent` subagents to execute it and report back. A
 
 ## Entry modes
 
-- **Standalone:** the user requests QA. Resolve the task from their arguments, conversation, local changes, ticket or PR. Ask only for material missing information or permission; report results to the user.
+- **Standalone:** the user requests QA. Resolve the task from their arguments, conversation, local changes, ticket or PR. Ask only for material missing information or permission during context gathering. Present the QA plan and wait for explicit user approval before dispatching; report results to the user.
 - **Delegated:** an authorized workflow invokes this skill with task context, expected behavior, intended change scope, environment/deployment state, auth and permitted actions when known. Reuse that context; do not ask for a ticket, PR or repeated plan approval. Return findings and blockers to the caller, which owns corrections and any necessary human escalation. Do not post externally or prompt to post.
 
 Automatic invocation does not grant extra permissions. Both modes follow the same safety, evidence and QA-before-PR requirements. Follow the caller's explicit restrictions.
@@ -41,7 +41,10 @@ Group scenarios into coherent areas (by surface, or happy-path vs edge); each ge
 
 - Surface the "Watch manually" list.
 
-Proceed without separate plan approval when scope, target, deployment, auth and permitted actions are established. In standalone mode, present a concise plan and ask only about material unresolved decisions or permissions; in delegated mode, return such blockers to the caller. Never dispatch unapproved writes. Do not require approval merely to run an already-authorized plan.
+- **Standalone:** present the QA plan, including scope and permitted actions, and wait for explicit user approval before dispatching any QA agents. Incorporate requested corrections and obtain approval of the revised plan before execution.
+- **Delegated:** proceed without separate plan approval when scope, target, deployment, auth and permitted actions are established. Return material unresolved decisions, permission gaps and environment blockers to the caller.
+
+In both modes, never dispatch unapproved writes. Plan approval does not override environment or tool permissions.
 
 ## Stage 4 — Batch the plan
 
