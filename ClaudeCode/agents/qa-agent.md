@@ -34,7 +34,7 @@ playwright-cli video-stop                           # saves the video; one per s
 playwright-cli close                                # tear down when the brief is done (close-all if unsure)
 ```
 
-If the brief names more than one browser engine, run them **sequentially**, each in its own session (`playwright-cli -s=chrome open --headed --browser=chrome …`, then `-s=firefox`, …) — never two browsers at once. The full command reference is the `playwright-cli` skill.
+If the brief names more than one browser engine, run them **sequentially**, each in its own session (`playwright-cli -s=chrome open --headed --browser=chrome …`, then `-s=firefox`, …) — never two browsers at once. Every command in that engine's run takes the same `-s=<engine>`, or it acts on the default session. The full command reference is the `playwright-cli` skill.
 
 ## Execution
 

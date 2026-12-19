@@ -4,16 +4,17 @@ Manage cookies, localStorage, sessionStorage, and complete browser storage state
 
 ## Storage State (auth reuse)
 
-Save and restore complete browser state (cookies + storage). This is the headline use: log in once, save the state, and reuse it to skip login in later sessions.
+Save cookies and local storage to reuse a login in another browser session. Session storage is separate from the saved file.
 
 ```bash
 # Save: auto-generated filename (storage-state-{timestamp}.json) or a specific path
 playwright-cli state-save
 playwright-cli state-save auth.json
 
-# Load a saved state, then open a page to apply it
-playwright-cli state-load auth.json
-playwright-cli open https://app.example.com/dashboard   # already logged in
+# Open the new session, load the state, then navigate
+playwright-cli -s=restored open
+playwright-cli -s=restored state-load auth.json
+playwright-cli -s=restored goto https://app.example.com/dashboard
 ```
 
 The saved JSON has two top-level keys: `cookies` (array of cookie objects — `name`, `value`, `domain`, `path`, `expires`, `httpOnly`, `secure`, `sameSite`) and `origins` (per-origin `localStorage` as `{ name, value }` pairs).
@@ -29,9 +30,10 @@ playwright-cli fill e2 "password123"
 playwright-cli click e3
 playwright-cli state-save auth.json
 
-# Step 2: later, restore and skip login
-playwright-cli state-load auth.json
-playwright-cli open https://app.example.com/dashboard
+# Step 2: later, restore in a new session and skip login
+playwright-cli -s=restored open
+playwright-cli -s=restored state-load auth.json
+playwright-cli -s=restored goto https://app.example.com/dashboard
 ```
 
 ## Cookies

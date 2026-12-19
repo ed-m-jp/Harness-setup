@@ -8,19 +8,17 @@ Capture browser automation sessions as video for debugging, documentation, or ve
 # Open browser first
 playwright-cli open
 
-# Start recording (use a descriptive path)
+# Create the output folder and start recording
+mkdir -p recordings
 playwright-cli video-start recordings/login-flow.webm
 
 # Add a chapter marker for section transitions
 playwright-cli video-chapter "Getting Started" --description="Opening the homepage" --duration=2000
 
-# Navigate and perform actions
-playwright-cli goto https://example.com
+# Navigate and find the actual element refs before interacting
+playwright-cli goto https://demo.playwright.dev/todomvc
 playwright-cli snapshot
-playwright-cli click e1
-
-playwright-cli video-chapter "Filling Form" --description="Entering test data" --duration=2000
-playwright-cli fill e2 "test input"
+# Use the textbox ref from the snapshot to fill a new todo and press Enter.
 
 # Stop and save
 playwright-cli video-stop
@@ -30,12 +28,12 @@ Video is a visual recording (good for demos/documentation); for DOM/network/cons
 
 ## Rich overlays via run-code
 
-For a polished "hero" video, drive the whole scenario through `playwright-cli run-code --filename your-script.js` instead of the CLI. This lets you add paced typing (`pressSequentially` with `delay`), pauses, chapter cards, and annotations. Workflow: run the scenario via CLI first to note all locators/actions, then write the script (using `page.screencast.*`) and run it.
+Save the function below to `your-script.js`, open a session with `playwright-cli open`, and run `playwright-cli run-code --filename=your-script.js`. The script uses paced typing, chapter cards, and an annotation.
 
 Overlays are `pointer-events: none`, so sticky overlays stay visible while you click/fill without interfering.
 
 ```js
-async (page) => {
+async page => {
   await page.screencast.start({ path: 'video.webm', size: { width: 1280, height: 800 } });
   await page.goto('https://demo.playwright.dev/todomvc');
 
@@ -45,21 +43,18 @@ async (page) => {
   await page.getByRole('textbox', { name: 'What needs to be done?' }).press('Enter');
 
   // Sticky custom HTML overlay; dispose when done
-  const annotation = await page.screencast.showOverlay(
-    `<div style="position:absolute;top:8px;right:8px;padding:6px 12px;background:rgba(0,0,0,0.7);border-radius:8px;color:white;">✓ Item added</div>`
-  );
+  const annotation = await page.screencast.showOverlay(`<div style="position:absolute;top:8px;right:8px;padding:6px 12px;background:rgba(0,0,0,0.7);border-radius:8px;color:white;">✓ Item added</div>`);
   await page.waitForTimeout(1500);
   await annotation.dispose();
 
-  // You can also highlight a locator's bounding box via showOverlay(html, { duration }).
   await page.screencast.stop();
-};
+}
 ```
 
 ### Overlay API
 
 - `page.screencast.showChapter(title, { description?, duration?, styleSheet? })` — full-screen chapter card with blurred backdrop, for section transitions.
-- `page.screencast.showOverlay(html, { duration? })` — custom HTML overlay for callouts, labels, highlights. Returns a disposable when no `duration` is given.
+- `page.screencast.showOverlay(html, { duration? })` — custom HTML overlay for callouts, labels, or highlights. It returns a disposable, and a supplied duration also removes the overlay automatically.
 - `disposable.dispose()` — remove a sticky overlay.
 - `page.screencast.hideOverlays()` / `showOverlays()` — temporarily hide/show all overlays.
 

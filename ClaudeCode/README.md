@@ -95,7 +95,7 @@ If either jq check fails, report the error and stop. The existing settings file 
 bash ~/.claude/hooks/pr-watch-test.sh
 ```
 
-Expect `46 passed, 0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
+Expect `49 passed, 0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
 
 ### 4. Confirm permission to push
 
@@ -112,6 +112,85 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 | `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Preview what the watcher would report |
 | `bash ~/.claude/hooks/pr-watch.sh stop <pr-url>` | Stop watching a PR |
 | `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for merged, closed, or stale PRs |
+
+## Sync a working tree to a dev box
+
+[`devsync`](bin/devsync) runs a one-shot rsync from your Git working tree and exits. It sends current files in scope, including unignored new files and any explicitly selected builds. It skips Git metadata, common secret files, dependency folders, and paths covered by `PROTECT`. Git-ignored files on the destination are protected from deletion. Remote-only files in scope can be deleted, so review the full dry run before syncing.
+
+### Requirements and install
+
+Use Linux or WSL with the checkout on the Linux filesystem. Install rsync on both machines (`sudo apt install rsync` on Debian). The local command also uses Git, Bash, SSH, and `flock`. Verify key-based SSH access before testing the sync, for example with `ssh -o BatchMode=yes -p 22 -i ~/.ssh/dev-box user@dev-box.example`.
+
+From `ClaudeCode/`:
+
+```bash
+mkdir -p ~/.local/bin
+install -m 755 bin/devsync ~/.local/bin/devsync
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Put the PATH export in your shell startup file for future terminals.
+
+[`bin/.gitattributes`](bin/.gitattributes) keeps `devsync` on LF line endings, including in Windows checkouts, so Bash can run it in WSL and Linux.
+
+Put your SSH settings in a local `~/.config/devsync/defaults.conf`:
+
+```bash
+HOST=user@dev-box.example
+PORT=22
+KEY="$HOME/.ssh/dev-box"
+```
+
+`KEY` is optional when SSH can use its default keys or an agent. Values in the repo config override these defaults. `DEVBOX_HOST`, `DEVBOX_PORT`, and `DEVBOX_KEY` in your environment take precedence over both files.
+
+### Per-repo config
+
+Create `~/.config/devsync/<repo>.conf` locally. The name comes from the Git `origin` URL, or from the root directory if there is no origin. Set `DEVSYNC_CONF_DIR` to choose a different config directory. Otherwise it uses `$XDG_CONFIG_HOME/devsync` when set. The script sources these files as Bash. Use configs you control. A dry run can use the default destination without a repo config, and a real sync requires the repo config file.
+
+```bash
+# ~/.config/devsync/my-app.conf
+DEST=code/my-app
+```
+
+| Setting | Default and use |
+| --- | --- |
+| `HOST`, `PORT`, `KEY` | Override the SSH settings from `defaults.conf` for this repo |
+| `DEST` | `code/<repo>`, relative to the remote SSH user's home |
+| `SCOPE` | Top-level paths in the current commit. Set an explicit array to limit transfers and deletions |
+| `PROTECT` | Empty. Use an array of rsync exclude patterns for box-owned paths |
+| `BUILD_ROOT` | Empty. Set to a directory such as `public/build` to select builds by name |
+| `BUILD_ALIASES` | Empty. Use entries such as `ssr=bootstrap/ssr` to map a name to another directory |
+| `FRONTEND` | Empty. Set a Bash regex such as `'^resources/(js\|css)/'` to require a build when matching files change |
+| `NPM_DIRS` | `(.)`. List project-relative folders whose package manifest or lockfile changes should trigger `npm install` |
+
+For example, a repo config with frontend builds might use:
+
+```bash
+DEST=code/my-app
+SCOPE=(app config routes resources composer.json composer.lock)
+PROTECT=(/storage/ /bootstrap/cache/)
+BUILD_ROOT=public/build
+BUILD_ALIASES=(ssr=bootstrap/ssr)
+FRONTEND='^resources/(js|css)/'
+NPM_DIRS=(. webpack)
+# Include build commands and bundle mappings in comments for the Claude skill.
+```
+
+### Preview and run
+
+```bash
+devsync -n               # preview all sends (+) and deletions (-)
+devsync                  # sync the tracked working tree
+devsync -n admin ssr     # preview the same sync with two locally built folders
+devsync admin ssr        # sync and upload those builds
+devsync --no-build       # explicitly allow changed frontend sources without a build
+```
+
+Before the first sync, review every deletion and back up any remote-only work. Disable other uploaders targeting the same checkout. Expect a larger first transfer if the box copy came from a Windows checkout.
+
+The script runs `composer install` when `composer.lock` changes and `npm install` in configured directories when their package files change. It lists newly synced files in `database/migrations/` for you to review and leaves migrations for you to run. A warning for rsync exit 23 or 24 means some files failed to transfer or vanished during the run. Review the reported paths. If permissions caused the errors, correct the ownership of the affected paths in the dev checkout, then preview and retry.
+
+For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into `~/.claude/skills/devsync/`. Then use `/devsync` to run the dry-run and sync workflow.
 
 ## Other files in this setup
 

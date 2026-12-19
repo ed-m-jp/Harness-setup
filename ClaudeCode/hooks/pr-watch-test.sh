@@ -2,15 +2,17 @@
 # Tests for pr-watch.sh: runs the real hook against fake GitHub replies, in a temp folder. Touches no real PR.
 # Run: bash ~/.claude/hooks/pr-watch-test.sh   (about 40 s)
 set -uo pipefail
-HOOK="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/pr-watch.sh"
-URL="https://github.com/example-org/example-repo/pull/777"
-ROOT=$(mktemp -d)   # left in /tmp for the OS to clear
+HOOK="$HOME/.claude/hooks/pr-watch.sh"
+URL="https://github.com/acme/widgets/pull/777"
+ROOT=$(mktemp -d)
+# Removed on exit, interrupted runs included; kept when a check failed so it can be inspected.
+trap '[[ $FAIL == 0 && $ROOT == /tmp/tmp.* ]] && rm -r -- "$ROOT"' EXIT
 REPO="$ROOT/repo"; BRANCH="pr-branch"
 git init -q -b "$BRANCH" "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 PASS=0; FAIL=0
 
 check()  { jq -nc --arg n "$1" --arg s "$2" --arg c "$3" --argjson id "$4" --arg app "${5:-github-actions}" \
-  '{__typename: "CheckRun", databaseId: $id, name: $n, status: $s, conclusion: (if $c == "" then null else $c end), detailsUrl: "https://github.com/example-org/example-repo/runs/\($id)", checkSuite: {app: {slug: $app}}}'; }
+  '{__typename: "CheckRun", databaseId: $id, name: $n, status: $s, conclusion: (if $c == "" then null else $c end), detailsUrl: "https://github.com/acme/widgets/runs/\($id)", checkSuite: {app: {slug: $app}}}'; }
 status() { jq -nc --arg n "$1" --arg s "$2" '{__typename: "StatusContext", context: $n, state: $s, targetUrl: "https://ci.example/\($n)"}'; }
 thread() { jq -nc --arg id "$1" --arg c "$2" --arg who "$3" --arg type "$4" --argjson resolved "${5:-false}" \
   '{id: $id, isResolved: $resolved, path: "app/X.php", line: 3, comments: {nodes: [{id: $c, body: "<b>please</b> rename this", url: "https://x/\($c)", author: {login: $who, __typename: $type}}]}}'; }
@@ -25,8 +27,8 @@ fx() { jq -n --argjson s "$1" --arg b "$BRANCH" '{data: {repository: {pullReques
 run_case() {
   local name=$1 round=$2 seen=$3 i=0 t0; shift 3
   local -a extra=(); while [[ "$1" != -- ]]; do extra+=("$1"); shift; done; shift
-  CASE="$ROOT/$name"; D="$CASE/state/example-org_example-repo_777"
-  mkdir -p "$D"; echo pr-author > "$CASE/state/me"
+  CASE="$ROOT/$name"; D="$CASE/state/acme_widgets_777"
+  mkdir -p "$D"; echo me-dev > "$CASE/state/me"
   if [[ "$round" != none ]]; then echo "$round" > "$D/round"; echo "$seen" > "$D/seen.json"; fi
   : > "$CASE/fixtures"
   for s in "$@"; do fx "$s" > "$CASE/fx$i.json"; echo "$CASE/fx$i.json" >> "$CASE/fixtures"; i=$((i + 1)); done
@@ -54,10 +56,10 @@ seen_has() { jq -e --arg id "$1" 'index($id) != null' "$D/seen.json" >/dev/null 
 PASSING=$(check PHPStan COMPLETED SUCCESS 1)
 FAILING=$(check PHPCS COMPLETED FAILURE 61)
 RUNNING=$(check tests-pest IN_PROGRESS "" 70)
-HUMAN=$(thread T1 C1 human-reviewer User)
+HUMAN=$(thread T1 C1 reviewer-bob User)
 BOT=$(thread T2 C2 coderabbitai Bot)
-RESOLVED=$(thread T3 C3 resolved-reviewer User true)
-MINE=$(thread T4 C4 pr-author User)
+RESOLVED=$(thread T3 C3 reviewer-carol User true)
+MINE=$(thread T4 C4 me-dev User)
 
 run_case merged 0 '[]' -- '{"state": "MERGED"}'
 expect "exits quietly" test "$CODE" = 0 -a -z "$OUT"
@@ -67,6 +69,11 @@ run_case approved-green 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], 
 expect "wakes with approvals + green CI" test "$CODE" = 2
 expect "message says approvals and green CI" has "2 approvals and green CI"
 expect "marked stopped" test -f "$D/stopped"
+
+run_case approved-green-new-comment 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING], \"threads\": [$BOT]}"
+expect "does not stop on approvals while a comment is unseen" lacks "green CI"
+expect "delivers the comment" has "[thread, bot]"
+expect "round counted" round_is 1
 
 run_case approved-red-seen 1 '["check:61"]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$FAILING]}"
 expect "does not stop on approvals while CI is red" lacks "green CI"
@@ -87,13 +94,13 @@ expect "polled until CI finished" test "$CALLS" -ge 3
 run_case comment-goes-now 0 '[]' -- "{\"checks\": [$RUNNING], \"threads\": [$HUMAN, $BOT, $RESOLVED, $MINE]}"
 expect "comments go out without waiting for CI" test "$SECS" -le 2
 expect "human + bot comment, not resolved or own" has "2 new comment(s), 0 failing check(s)"
-expect "human marked HUMAN" has "[thread, HUMAN] human-reviewer"
+expect "human marked HUMAN" has "[thread, HUMAN] reviewer-bob"
 expect "bot marked bot" has "[thread, bot] coderabbitai"
 expect "HTML stripped from summary" lacks "<b>"
-expect "resolved thread skipped" lacks "resolved-reviewer"
+expect "resolved thread skipped" lacks "reviewer-carol"
 expect "own comment skipped" bash -c '[[ $(cat "$0") != *C4* ]]' "$D/seen.json"
 expect "human instructions included" has "HUMAN threads and comments: never reply"
-expect "round summary requested" has "End the round with a short summary for "
+expect "round summary requested" has "End the round with a short summary"
 expect "CodeRabbit push-back covered" has "Not worth fixing: reply on the thread with the reason and resolve it"
 
 run_case branch-mismatch 0 '[]' -- "{\"head\": \"someone-elses-branch\", \"threads\": [$HUMAN]}"
@@ -146,5 +153,5 @@ expect "gh pr create starts a fresh watch" has "round 1/6"
 expect "stores the PR URL" bash -c '[[ $(cat "$0") == "$1" ]]' "$D/url" "$URL"
 
 echo
-echo "$PASS passed, $FAIL failed  (temp files: $ROOT)"
+if (( FAIL == 0 )); then echo "$PASS passed, 0 failed"; else echo "$PASS passed, $FAIL failed  (temp files kept: $ROOT)"; fi
 (( FAIL == 0 ))

@@ -138,8 +138,8 @@ Handle them now:
 - Bot threads (CodeRabbit and other bots): fix, then reply and resolve the thread yourself. Not worth fixing: reply on the thread with the reason and resolve it.
 - HUMAN threads and comments: never reply, react, resolve or post anything. Fix the code when it's worth it; either way write Edward a draft reply (with the commit SHA when you fixed it, the reason when you didn't).
 - Failing checks: the number at the end of a check URL (/runs/<id>) is the Actions job id: gh api repos/$OWNER/$REPO/actions/jobs/<id> --jq .run_id gives the run, then gh run view <run-id> --repo $OWNER/$REPO --log-failed. No log available: reproduce it locally. Fix it only if this PR's change caused it, and rerun that check locally where it's cheap (linters, PHPStan, the failing test file). Looks flaky: re-run it once with gh run rerun <run-id> --repo $OWNER/$REPO --failed. Fails on master too, or unrelated to the PR: leave it and tell Edward.
-- Follow standing permission for PR-watch commits, pushes and base-branch merges. Ask first if permission is missing. Commit only this round's changed files with a short imperative message and push to the PR branch. The push re-arms this watcher.
 - Merge conflict: git fetch origin <base> and git merge origin/<base> on the PR branch (never rebase: force pushes are blocked). Resolve the conflicts, run the tests and linters for the files involved, commit the merge and push. If a conflict changes logic you can't resolve with confidence (both sides changing the same behaviour), abort the merge (git merge --abort) and tell Edward which files and why.
+- Commit only the files you changed for this round (never git add -A, no Co-Authored-By trailer), short imperative message, and push to the PR branch. The push re-arms this watcher.
 - If you push nothing this round (only a re-run or replies), re-arm by hand: bash $SELF rearm $URL
 - Never mark the PR ready for review, never merge the PR.
 - End the round with a short summary for Edward, one line per comment, failing check and conflict: fixed (SHA), or not fixed and why. Put each HUMAN draft reply under its line.
@@ -163,12 +163,13 @@ watch_loop() {
       appr=$(approvals <<<"$data"); pend=$(pending <<<"$data"); fail=$(failing <<<"$data")
       head=$(jq -r '.data.repository.pullRequest.headRefName' <<<"$data")
       (( pend > 0 )) && quiet_from=$now   # the quiet timer only runs while CI is idle
-      if (( appr >= APPROVALS && pend == 0 && fail == 0 )) && [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" != CONFLICTING ]]; then
+      new=$(new_items <<<"$data")
+      # Approvals end the watch only once nothing new is left to hand over.
+      if (( appr >= APPROVALS && pend == 0 && fail == 0 )) && [[ "$new" == "[]" ]] && [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" != CONFLICTING ]]; then
         touch "$DIR/stopped"; rm -f "$DIR/pid"
         echo "PR review watch: $URL has $appr approvals and green CI, watcher stopped. Tell Edward; don't mark it ready or merge." >&2
         exit 2
       fi
-      new=$(new_items <<<"$data")
       ncom=$(jq '[.[] | select(.kind != "check")] | length' <<<"$new")
       if [[ "$(jq length <<<"$new")" != 0 ]]; then
         [[ -z "$fail_since" ]] && fail_since=$now
