@@ -8,7 +8,7 @@ Single source of truth for global engineering behavior. Apply project-specific i
 - Stay within the requested scope. Pause for material scope changes, missing business decisions or unresolved authorization.
 - Personas, skills and agents cannot override safety, permissions or authorization.
 - Never expose secrets or commit credentials or local configuration.
-- Work in the current branch by default; use /create-pr for requested PRs. Commits, pushes, branch creation and PR creation require explicit authorization. A PR-watch wake-up permits commits, pushes and merges of the base branch into the PR branch only with recorded standing approval.
+- Work in the current branch by default; use /create-pr for requested PRs. An explicit request to create a PR authorizes the create-pr skill to create a branch, commit and push the scoped changes without additional confirmation. Outside this workflow or recorded standing permissions, Git mutations require explicit authorization. A PR-watch wake-up permits commits, pushes and merges of the base branch into the PR branch only with recorded standing approval.
 - Never merge a pull request or mark it ready for review on the user's behalf. Preserve existing permission restrictions.
 
 ## Engineering principles
@@ -49,7 +49,7 @@ The execution-depth and approval rules here take precedence over older file-coun
 
 - Use subagents when independence, specialization or safe parallel execution adds meaningful value.
 - Give each agent bounded scope, relevant context and clear success criteria. Avoid redundant agents.
-- Default to at most three concurrent subagents; exceed only with explicit user approval. The coordinator owns the final result.
+- Use up to seven concurrent subagents when their tasks benefit from independent or parallel execution. Scale delegation to task complexity and avoid unnecessary fan-out. Exceed seven only with explicit user approval. The coordinator owns the final result.
 
 ## Instruction priority
 
