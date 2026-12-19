@@ -28,7 +28,7 @@ Correct confirmed task-related defects without asking for routine approval. Re-r
 
 ## 3. QA before delivery
 
-Use the existing QA-before-PR policy and create-pr evidence requirements. Coordinate the smallest relevant QA brief: target, auth, scope, concrete scenarios and expected results. For pre-PR browser QA, orchestrate qa-agent briefs from this conversation as supported by create-pr; run batches sequentially under current QA safety rules. Use qa-planner when its user-approved interactive workflow is needed.
+Invoke qa-planner whenever QA is needed, including before PR delivery. Follow the QA-before-PR policy in CLAUDE.md, memory/feedback_qa_before_pr.md and create-pr. Pass the task, intended diff scope, acceptance criteria, known non-production environment, deployment status, auth and authorized actions to qa-planner in delegated mode. It plans scenarios and dispatches qa-agent batches without redundant plan approval; the caller handles any genuine blocker or missing permission. A ticket or existing PR is not required.
 
 - Confirm the non-production target, deployed change, test account and permitted actions. Use known, authorized context rather than asking for it again.
 - If sync/build is user-managed or needed, request it and wait for confirmation. Obtain the required approval before shared-environment writes; do not infer it from Light invocation.
