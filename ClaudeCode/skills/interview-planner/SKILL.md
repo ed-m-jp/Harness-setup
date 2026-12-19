@@ -19,7 +19,7 @@ Define a checkable overall completion condition: what must be true and what evid
 
 ## 2. Investigate and resolve uncertainty
 
-Trace relevant code, callers, contracts, tests, conventions and dependencies. Identify affected surfaces, reusable patterns, risks and validation paths. Separate verified facts from assumptions. Delegate only when independent investigation or expertise adds value.
+Trace relevant code, callers, contracts, tests, conventions and dependencies. Identify affected surfaces, reusable patterns, risks and validation paths. Separate verified facts from assumptions. Delegate only when independent investigation or specialist expertise materially improves the plan. Prefer direct investigation otherwise.
 
 Resolve technical questions from existing evidence before asking. For consequential unknowns, design the smallest experiment. Run it only with separate authorization and permission, in scratch space outside production source, with safe inputs and no production side effects. Record results, limitations and conclusions; otherwise propose it and mark the decision unverified. Never ship prototype code as-is.
 
