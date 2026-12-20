@@ -2,9 +2,9 @@
 
 ## Authority
 
-Implementation authorizes scoped execution and delegation; planning/assessment are read-only except explicitly authorized isolated experiments. Authorized workflow/orchestrator handoffs inherit scope and approved gates. No repeated approvals. Pause for material expansion, missing business decisions, unapproved risk or permissions. Honor tool permissions; report blockers. Never expose secrets or commit credentials or local configuration.
+An implementation request authorizes scoped execution and delegation; planning/assessment are read-only except explicitly authorized isolated experiments. Authorized workflow/orchestrator handoffs inherit scope and approved gates. No repeated approvals. Pause for material expansion, missing business decisions, unapproved risk or permissions. Honor tool permissions; report blockers. Never expose secrets or commit credentials or local configuration.
 
-Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked Light-task-runner implementation authorize scoped draft branch/commit/push through /create-pr unless restricted. Authorized handoffs may carry delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
+Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked Light-task-runner implementation authorize scoped draft branch/commit/push through /create-pr unless restricted. Authorized workflow/orchestrator handoffs may carry delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
 
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
 
@@ -23,7 +23,7 @@ Prefer small maintainable changes and existing contracts/patterns (DRY, SOLID, Y
 Choose by complexity, risk and reversibility, not file counts.
 - Light: clear, localized, low-risk; execute when authorized and verify.
 - Standard: compact plan, affected surfaces, risks and verification; proceed within authority.
-- Deep: complex, high-risk or cross-system; use interview-planner and obtain plan approval before implementation unless already supplied. Consider auth, security, migrations, payments, data and production impact.
+- Deep: complex, high-risk or cross-system; use interview-planner and obtain plan approval before implementation unless the caller already supplied an approved plan. Consider auth, security, migrations, payments, data and production impact.
 
 Honor plan-only requests. This policy supersedes older blanket plan-first, file-count and create-plan rules.
 
