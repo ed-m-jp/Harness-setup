@@ -10,9 +10,9 @@ effort: high
 
 Read the shared finding format and scoped review context, including applicable project review guidance. Return the shared output format for your dimension.
 
-For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
+For explicit standalone codebase audits (including `big-o-audit` delegation), assess existing as well as newly introduced problems throughout the supplied scope; no diff baseline is required. For local-diff or PR reviews, retain the introduced/worsened/newly reachable filter and exact baseline. Resolve the scope and reviewed revision from available evidence; locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
 
-Establish workload, frequency, cardinality and boundedness of changed paths.
+Establish workload, frequency, cardinality and boundedness of relevant paths in the supplied scope.
 
 - Repeated scans, nested growing loops, unnecessary materialization/copies, serialization and unbounded caches, buffers, queues or logs.
 - Database/API/filesystem fan-out, N+1 access, repeated blocking calls, missing useful indexes and unnecessary data transfer; consider batching, streaming and bounded work.
