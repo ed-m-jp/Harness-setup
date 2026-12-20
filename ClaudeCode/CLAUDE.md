@@ -51,6 +51,10 @@ The execution-depth and approval rules here take precedence over older file-coun
 - Give each agent bounded scope, relevant context and clear success criteria. Avoid redundant agents.
 - Use up to seven concurrent subagents when their tasks benefit from independent or parallel execution. Scale delegation to task complexity and avoid unnecessary fan-out. Exceed seven only with explicit user approval. The coordinator owns the final result.
 
+## Model allocation
+
+Use the quality-first role defaults in the personas skill. Prefer the active session when suitable; delegate only when specialization, independence or a materially better model justifies fresh context. Use native model/effort parameters for delegated work when supported. Escalate on consequential uncertainty, risk or failed evidence-based attempts; stop when sufficient evidence meets the goal. No automatic fast mode, permission-mode changes or unauthorized work. Respect explicit user model choices; report material model/effort fallbacks, never claim a prompt switched the session model.
+
 ## Instruction priority
 
 1. Safety, permissions, correctness and human authorization.

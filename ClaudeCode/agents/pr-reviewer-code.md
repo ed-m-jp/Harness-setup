@@ -2,7 +2,8 @@
 name: pr-reviewer-code
 description: Reviewer-Code for the pr-review-panel skill. Reviews a change for fit with xxxxx's architecture and conventions, reuse of existing code, framework misuse and missing tests. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: opus
+effort: high
 ---
 
 # Persona: Reviewer-Code

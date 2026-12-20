@@ -2,7 +2,8 @@
 name: pr-reviewer-bigo
 description: Reviewer-BigO for the pr-review-panel skill. Reviews a change for asymptotic time and memory growth, N+1 queries, repeated scans, unbounded buffers, missing indexes, latency added to viewer-facing paths and added AWS cost. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: opus
+effort: high
 ---
 
 # Persona: Reviewer-BigO

@@ -2,7 +2,8 @@
 name: pr-reviewer-security
 description: Reviewer-Security for the pr-review-panel skill. Reviews a change for authz/authn gaps, injection, XSS, CSRF, SSRF, data exposure, secrets and unsafe dependencies. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: opus
+effort: high
 ---
 
 # Persona: Reviewer-Security

@@ -2,7 +2,8 @@
 name: pr-reviewer-logic
 description: Reviewer-Logic for the pr-review-panel skill. Reviews a change for logic flaws, broken invariants, race conditions and contract breaks. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: opus
+effort: high
 ---
 
 # Persona: Reviewer-Logic
