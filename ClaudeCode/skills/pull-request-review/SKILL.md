@@ -1,12 +1,12 @@
 ---
 name: pull-request-review
-description: Adaptive read-only code review of local changes or an explicitly requested GitHub PR. Use for authorized post-implementation review gates; independent review of self-authored changes is required. Never implement or post findings.
-argument-hint: "[full-panel] [local|pr-number|pr-url] [staged-only]"
+description: Adaptive read-only code review of local changes or an explicitly requested GitHub PR. Use for authorized post-implementation review gates; independent review of self-authored changes is required. Never implement; optional comment publication only with explicit user approval.
+argument-hint: "[full-panel] [local|pr-number|pr-url] [staged-only] [--comment]"
 ---
 
 # Code review
 
-Find actionable introduced, worsened or newly reachable defects with evidence. Read [finding format](references/finding-format.md) for shared rules, severity and reporting. Review is read-only; the authorized caller owns corrections. No tests, builds, source/index edits, memory updates, live infrastructure or GitHub writes. Scoped private scratch data and authorized review fetches are allowed.
+Find actionable introduced, worsened or newly reachable defects with evidence. Read [finding format](references/finding-format.md) for shared rules, severity and reporting. Review and all reviewer subagents are read-only; the authorized caller owns corrections. No tests, builds, source/index edits, memory updates, live infrastructure or GitHub writes during review. Only the main session may publish approved comments in the separate optional phase below. Scoped private scratch data and authorized review fetches are allowed.
 
 ## Target and context
 
@@ -34,4 +34,8 @@ Trace concrete triggers, reachability, impact and baseline difference; inspect e
 
 Keep confirmed findings at 5+ only. Separate material unresolved hypotheses and propose smallest failing-before/passing-after verification; caller executes when authorized. Verify that evidence still matches the target: refresh affected review after changes, including independent review of corrected self-authored changes.
 
-Return target/revision, coverage, severity-ordered findings (IDs, problem, line, evidence, minimal fix/test), and unresolved/not checked areas. For PRs include comments checklist with addressed evidence or open reason/ID; follow applicable project-specific PR review conventions. Use concise output for routine reviews and reviewer sections for panels. End with review status: BLOCKED if required coverage, independence or material evidence is missing (report any findings too); otherwise FAIL if actionable findings remain; otherwise PASS. A truly empty intended diff can pass as no change, but unresolved scope cannot. No findings is not runtime verification. Return to caller, never fix or post.
+Return target/revision, coverage, severity-ordered findings (IDs, problem, line, evidence, minimal fix/test), and unresolved/not checked areas. For PRs include comments checklist with addressed evidence or open reason/ID; follow applicable project-specific PR review conventions. Use concise output for routine reviews and reviewer sections for panels. End with review status: BLOCKED if required coverage, independence or material evidence is missing (report any findings too); otherwise FAIL if actionable findings remain; otherwise PASS. A truly empty intended diff can pass as no change, but unresolved scope cannot. No findings is not runtime verification. Return to caller; never fix findings.
+
+## Optional comment publication
+
+Only when the user explicitly supplies `--comment` for an existing PR, after reporting the review, load [review comments](grimoire/review-comments.md). Draft from confirmed findings and obtain explicit approval of exact text and destinations before the main session posts. Without this flag, stop at the report. For local reviews with the flag, report that publication requires an explicit PR review; never discover or create a PR automatically. Publication does not change review status or waive any delivery gate.

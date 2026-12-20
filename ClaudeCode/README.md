@@ -214,6 +214,7 @@ Install `pull-request-review/` with its `grimoire/` and `references/` directorie
 - `/pull-request-review local` — scoped local changes (fresh independent reviewer for self-authored/post-implementation changes).
 - `/pull-request-review local staged-only` — index-only review.
 - `/pull-request-review 123` — explicitly requested PR.
+- `/pull-request-review 123 --comment` (also with `full-panel`) — draft short review comments after the report; publish only the exact comments and locations approved by the user.
 - `/pull-request-review full-panel local` or `/pull-request-review full-panel 123` — all five specialists; adversary conditional on findings.
 
 `grimoire/` is our convention for on-demand procedures, not a Claude Code feature or another skill. The main skill reads the required procedure only when needed. Keep the shared finding format beside the canonical skill. No wrapper, automatic PR discovery or model change.
