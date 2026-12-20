@@ -1,0 +1,10 @@
+# Visual attachments
+
+Read only when the QA report requires or selects visual evidence. Prepare before any Git mutation.
+
+- Verify actual files are readable, non-empty, current, safe to share and mapped to assertions in the QA report. Usually 1–5 meaningful visuals, one per distinct changed surface; before/after where useful. Exclude login/setup, near duplicates, redundant engines and fixed failures. Never include secrets or unrelated user data. If evidence is missing, stop and complete QA.
+- Video only for meaningful transitions/flows. Convert WebM to MP4 in scratchpad: `ffmpeg -y -loglevel error -i <file>.webm -c:v libx264 -pix_fmt yuv420p -crf 28 -preset veryfast -movflags +faststart -an <scratchpad>/<name>.mp4`. For the existing 10 MB budget, re-encode with `-vf scale=-2:720 -crf 32`; omit still-oversized optional video and tell the user. Required evidence must remain sufficient; conversion/omission that leaves a gap blocks delivery.
+- Check `gh --version` (2.99.0+) and actual create/edit --attach support before mutation. If unavailable, list the files for the user to attach, ask them to upgrade and stop before delivery. No automatic upgrade.
+- In Screenshots put a short lowercase caption then `![<filename without extension>](<absolute path>)` and a blank line for each file in filename order. Use exactly the same absolute path in each --attach flag (MP4 not WebM). At most 50 per command. Verify final paths after conversion.
+- Use prepared flags on the scoped create/edit command. Fetch the current PR and verify each expected attachment became a GitHub user-attachments URL, not a local path. For videos use the bare uploaded URL on its own line for the player; preserve user additions on any edit. Recheck identity/head/body before edits. If creation partially succeeds, locate the exact PR and inspect existing attachments; only reattach missing files using edit, never create again blindly. Stop and report ambiguity or required missing evidence; do not duplicate successful uploads.
+- Do not commit artifacts or delete selected evidence before delivery. Temporary browser output belongs to the QA lifecycle.

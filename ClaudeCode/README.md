@@ -197,7 +197,7 @@ For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into 
 - [CLAUDE.md](CLAUDE.md) imports [MEMORY.md](MEMORY.md). Place both in `~/.claude/` with the `memory/` directory so the index links resolve.
 - `agents/` and `skills/` hold reusable agents and skills. For projects using the QA browser hooks, copy the QA entries from [projectSetting/settings.json](projectSetting/settings.json) and put [qa-browser.md](hook-rules/qa-browser.md) in the project's `.claude/hook-rules/` directory.
 - To enable the branch and PR guard, copy `guard-branch-pr-create.sh` and the `create-pr` skill, then merge its `PreToolUse` registration from [settings.json](settings.json). The guard expects `/create-pr` when creating branches or PRs.
-- For automatic review requests, copy `pr-default-reviewers.sh` and merge its `PostToolUse` and `PostToolUseFailure` entries. In the local settings' `env` object, set `PR_DEFAULT_REVIEWERS_OWNER` to the GitHub organization and `PR_DEFAULT_REVIEWERS` to comma-separated GitHub logins.
+- For automatic review requests, keep the same `PR_DEFAULT_REVIEWERS_OWNER` and `PR_DEFAULT_REVIEWERS` environment settings. Reviewer selection now happens in create-pr before delivery; explicit reviewers override defaults. See scoped delivery migration below.
 
 ## Project-specific code review guidance
 
@@ -240,3 +240,11 @@ On interruption, lost tool events (including explicit permission-rule or manual 
 The [Harness tests](../.github/workflows/harness-tests.yml) GitHub Actions workflow runs on every push and pull request, with separate Linux jobs for the browser lifecycle and PR watcher fixture suites. It can also be run manually once available on the default branch. No real browser, dev deployment, GitHub API credentials or model calls are needed. The PR watcher runs with an isolated HOME and a disabled real `gh` command.
 
 Run locally with `python3 ClaudeCode/hooks/qa-browser-lifecycle-test.py` from the repository root, or follow the PR watcher installation/test instructions above. Both CI jobs must pass for confidence in the hook changes; make their checks required in repository branch protection if you want GitHub to enforce that before merging. These fixture tests do not replace live headed QA or installed CLI/hook compatibility checks.
+
+## Scoped draft PR delivery
+
+Install the full `skills/create-pr/` directory including its `grimoire/`, the updated reviewer memory, and `hooks/pr-delivery-preflight.py` into `~/.claude/hooks/`. Python 3.9+ and GitHub CLI with REST pagination/slurp support are required. Run `python3 ClaudeCode/hooks/pr-delivery-preflight-test.py` from the repository root for the read-only fixture suite. It also runs in GitHub Actions.
+
+Migrate while no PR delivery is active: back up local settings, replace any installed `pr-default-reviewers.sh` with the supplied no-op shim, and remove only its PostToolUse and PostToolUseFailure registrations. Keep the watcher and branch guard hooks unchanged. Keep the existing default reviewer environment variables. Reload Claude Code and verify old reviewer mutations are no longer registered. Existing external delivery callers must select reviewers through the canonical create-pr skill; they must not rely on the retired post-create mutation.
+
+The helper checks explicit github.com PR identity, draft status, paginated lookup and expected remote head, and resolves explicit/default reviewer precedence. It performs no writes. Task ownership, remote Git history, QA provenance, staged scope and authorization are still caller responsibilities. Repeat the lookup before push and PR creation/edit as directed; GitHub changes can still race between a read and a write. No new Git authority or universal Git sandbox is claimed. Smoke-test a new draft and an existing draft in an authorized repository, reviewer defaults/explicit/none, partial attachment upload recovery, current evidence and PR-watch arming before relying on the installed workflow. Existing draft review requests are preserved by default.
