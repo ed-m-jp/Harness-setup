@@ -13,6 +13,8 @@ gh auth status
 jq --version
 git --version
 command -v setsid
+command -v flock
+command -v timeout
 ```
 
 Stop if a script or tool is missing, or if GitHub authentication fails. Use `gh auth login` to sign in and your package manager to install missing tools. On Debian, `sudo apt install jq` installs jq.
@@ -95,7 +97,7 @@ If either jq check fails, report the error and stop. The existing settings file 
 bash ~/.claude/hooks/pr-watch-test.sh
 ```
 
-Expect `49 passed, 0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
+Expect a successful exit and a summary ending in `0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
 
 ### 4. Confirm permission to push
 
