@@ -13,8 +13,6 @@ gh auth status
 jq --version
 git --version
 command -v setsid
-command -v flock
-command -v timeout
 ```
 
 Stop if a script or tool is missing, or if GitHub authentication fails. Use `gh auth login` to sign in and your package manager to install missing tools. On Debian, `sudo apt install jq` installs jq.
@@ -97,7 +95,7 @@ If either jq check fails, report the error and stop. The existing settings file 
 bash ~/.claude/hooks/pr-watch-test.sh
 ```
 
-Expect all regression checks to pass. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
+Expect `49 passed, 0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
 
 ### 4. Confirm permission to push
 
@@ -111,10 +109,7 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 | --- | --- |
 | `bash ~/.claude/hooks/pr-watch.sh start <pr-url>` | Watch an existing PR |
 | `bash ~/.claude/hooks/pr-watch.sh status` | List watched PRs |
-| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Read-only preview of the watcher state and GitHub feedback |
-| `bash ~/.claude/hooks/pr-watch.sh ack <pr-url> <round> <claim>` | Acknowledge a fully assessed round and re-arm through the hook |
-| `bash ~/.claude/hooks/pr-watch.sh rearm <pr-url> --previous-handler-stopped` | Operator-confirmed recovery of a pending round after its previous handler and workers stop |
-| `bash ~/.claude/hooks/pr-watch.sh claim <pr-url> <round> <claim>` | Validate the current round claim before remediation mutations |
+| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Preview what the watcher would report |
 | `bash ~/.claude/hooks/pr-watch.sh stop <pr-url>` | Stop watching a PR |
 | `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for merged, closed, or stale PRs |
 
@@ -254,14 +249,10 @@ Migrate while no PR delivery is active: back up local settings, remove the old `
 
 The helper checks explicit github.com PR identity, draft status, paginated lookup, expected PR head and the exact remote branch SHA before new PR creation, and resolves explicit/default reviewer precedence. It performs no writes. Task ownership, remote Git history, QA provenance, staged scope and authorization are still caller responsibilities. Use explicit github.com repository targets for all delivery operations. Repeat the lookup before push and PR creation/edit as directed; the final new-PR check must compare the actual remote branch SHA to the validated commit. GitHub changes can still race between a read and a write. No new Git authority or universal Git sandbox is claimed. Smoke-test a new draft and an existing draft in an authorized repository, reviewer defaults/explicit/none, partial attachment upload recovery, current evidence and PR-watch arming before relying on the installed workflow. Existing draft review requests are preserved by default.
 
-## PR watcher reliability migration
+## PR watcher reliability update
 
-Stop existing watchers and finish or record any outstanding review round before installing the updated Bash scripts. Linux/WSL with flock, timeout, jq, Git, gh and /proc is required. Existing per-PR round/seen files are migrated under a lock; previously delivered legacy IDs cannot be distinguished from acknowledged IDs, so inspect outstanding feedback before migration. Never start the old and new watcher against the same state. The old PID is not signalled.
+Keep the existing three watcher hooks. Stop old watchers before installation; legacy round/seen state migrates under a short-lived per-PR lock. One polling token controls notification, not remediation. Session end clears matching tokens without signalling PIDs; cancellation is cooperative and best effort for busy state or late hook events. Explicit rearm can recover stale ownership; resuming the same conversation is supported. If an experimental 7b build was installed, reconcile pending claims before migration.
 
-The watcher uses atomic state.json updates, one per-PR lock and distinct polling and execution claims. A lifetime per-PR lock was rejected: cancellation would leave a sleeping or inherited child holding the lock, preventing immediate recovery. Short-lived state locks and verified process identity remain; normal quiet/status exit releases ownership explicitly. The active watcher caches its lifecycle file path, but rereads its generation on each ownership check. The per-round JSON file remains the delivered item artifact; state.json alone is authoritative for acknowledgement. New rounds and their claims are persisted together. Pagination uses one bounded connection walker, including nested comments discovered on later pages. Each delivered round has a unique claim held by the receiving main session. Validate that claim before every remediation mutation or delegation; acknowledge with the same claim after all items have a verified/reported disposition. Claims are a cooperative ownership protocol, not a tool sandbox. Never infer handler completion from the polling PID. Pending recovery requires explicit operator confirmation that the previous handler and all workers stopped; `rearm <url> --previous-handler-stopped` invalidates the old claim and replays the same round. Reconcile existing commits, bot replies, thread resolution and CI attempts before repeating external actions. Uncertain outcomes remain pending. No exactly-once GitHub mutation guarantee is claimed.
+The hook polls every 120 seconds, batches CI/CD errors and comments, and retains the 30-minute idle window, six-round cap and two current-head human approvals with verified green CI. Incomplete GitHub responses are reported, not automatically paginated. Partial creation failures report any unique URL and ask the agent to inspect and start explicitly. No SessionStart or PreToolUse tracking, execution claims or automatic recovery engine.
 
-Successful start/rearm/ack commands issue a one-use arm ticket; the matching PostToolUse output must contain it. Stop invalidates the ticket and blocks stale claims. SessionStart creates a fresh lifecycle generation for startup, resume, clear or fork. A synchronous Bash PreToolUse hook records the generation only for relevant delivery/rearm/push commands; the post hook consumes that tool-use ID once and rejects stale generations. Session-end invalidates the lifecycle without taking PR locks. A resumed conversation can monitor again, but its old execution claims and delayed post events cannot become valid. Install both new hook registrations and reload/restart Claude Code before use. The lifecycle protocol assumes normal ordered SessionEnd/SessionStart for a conversation; do not open the same session ID concurrently in two processes. Unfinished tool records are small and may remain after interruption. Pending claims still require operator-confirmed recovery. A sleeping old hook exits on its next ownership check. This is cooperative cancellation, not termination of in-flight external commands. Automatic arming never takes over a pending correction. No additional AI calls.
-
-Green CI requires a successful aggregate rollup and complete non-empty relevant checks, known mergeability, no outstanding human change request and two distinct human approvals of the current head. CodeRabbit findings remain comment-driven; a non-green aggregate rollup never implies readiness. The ordinary poll uses a single GraphQL query. Overflowed connections (including thread comments and CI contexts) are completed using cursor pagination, with at most 12 additional page requests of 8 seconds each and a final PR identity/head check. A missing page, changing head, malformed response or exhausted budget blocks delivery/readiness and reports the incomplete connection. Pagination is not a transactional snapshot; reassess current GitHub state before mutations. The watcher checks the exact local head commit, push repository and explicit destination ref before waking for fixes. Use the verified remote with `HEAD:refs/heads/<head>` and recheck URL/current remote SHA immediately before pushing. For conflicts, fetch the exact base ref from the verified base repository, not an assumed origin; merge the fetched commit. A partial PR creation failure uses the top-level error URL and validates the recovered open PR and checkout. If no unique URL is returned, inspect and start explicitly rather than guessing. Never automatically edit the PR title, description or Test Plan; report corrections to Edward instead. Acknowledgement is not proof of remediation, only a recorded completion decision. Closed/merged PRs stop; pruning never infers closure from an API failure or removes pending feedback based on age alone.
-
-CI uses fake GitHub responses; actual SessionStart/resume/clear, PreToolUse/PostToolUse tool ID pairing, asyncRewake, session shutdown, GitHub GraphQL payloads, ack/rearm and existing workflow integration still need a live authorized smoke test. The extra synchronous Bash hook only records relevant commands; its runtime overhead has not been measured. Keep the existing 120-second poll, 30-minute idle, 6-round maximum and human merge policy. The on-demand handler and model selection remain for 7c.
+The existing agent verifies feedback, fixes or rejects findings, asks the user when input is required and re-arms on push or explicitly after handling feedback. Notification history is not completion evidence: inspect round files and `peek <url> --all` after interruption. No automatic PR title, description or Test Plan changes. Fixture tests do not establish live asyncRewake, GitHub payload or session lifecycle compatibility; smoke-test in an authorized repository.
