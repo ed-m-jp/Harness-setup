@@ -116,6 +116,65 @@ class PreflightTest(unittest.TestCase):
                     mod.lookup(*args)
                 call.assert_not_called()
 
+    def remote_lookup(self, payload, remote, expected=SHA, head_ref=REF, head_repo=HEAD, error=None):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        replies = [subprocess.CompletedProcess([], 0, json.dumps(payload), ''),
+                   error if error is not None else subprocess.CompletedProcess([], 0, json.dumps(remote), '')]
+        with patch.object(mod.subprocess, 'run', side_effect=replies) as call, contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = mod.main(['lookup', BASE, head_repo, head_ref, 'master',
+                             '--expect-number', 'none', '--expect-sha', 'none',
+                             '--expect-remote-sha', expected])
+        return code, stdout.getvalue(), stderr.getvalue(), call
+
+    def test_new_pr_remote_sha_matches_exact_head(self):
+        ref = 'feature/task-1'
+        repo = 'fork/widgets'
+        remote = dict(ref='refs/heads/' + ref, object=dict(type='commit', sha=SHA))
+        code, out, _, call = self.remote_lookup([[]], remote, head_ref=ref, head_repo=repo)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['remote_sha'], SHA)
+        self.assertEqual(call.call_count, 2)
+        self.assertIn('head=fork:feature/task-1', call.call_args_list[0].args[0])
+        self.assertEqual(call.call_args_list[1].args[0],
+                         ['gh', 'api', '--hostname', 'github.com', '--method', 'GET',
+                          'repos/fork/widgets/git/ref/heads/feature%2Ftask-1'])
+
+    def test_changed_remote_head_blocks(self):
+        remote = dict(ref='refs/heads/' + REF, object=dict(type='commit', sha='b' * 40))
+        code, out, err, _ = self.remote_lookup([[]], remote)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, '')
+        self.assertIn('remote branch SHA differs', err)
+
+    def test_missing_or_failed_remote_lookup_blocks(self):
+        for error in (subprocess.CalledProcessError(1, ['gh']),
+                      subprocess.TimeoutExpired(['gh'], 60)):
+            with self.subTest(error=error):
+                code, out, _, _ = self.remote_lookup([[]], None, error=error)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, '')
+
+    def test_malformed_or_wrong_remote_ref_blocks(self):
+        for remote in (None, [], {}, dict(ref='refs/heads/other', object=dict(type='commit', sha=SHA)),
+                       dict(ref='refs/heads/' + REF, object=dict(type='tag', sha=SHA)),
+                       dict(ref='refs/heads/' + REF, object=dict(type='commit', sha='bad'))):
+            with self.subTest(remote=remote):
+                code, out, _, _ = self.remote_lookup([[]], remote)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, '')
+
+    def test_new_pr_appearing_blocks_before_remote_check(self):
+        code, out, _, call = self.remote_lookup([[pr()]], None)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, '')
+        self.assertEqual(call.call_count, 1)
+
+    def test_invalid_expected_remote_sha_blocks(self):
+        code, out, _, call = self.remote_lookup([[]], None, expected='bad')
+        self.assertEqual(code, 2)
+        self.assertEqual(out, '')
+        self.assertEqual(call.call_count, 1)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
