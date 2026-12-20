@@ -98,6 +98,7 @@ expect "state folder removed" test ! -d "$D"
 run_case approved-green 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING]}"
 expect "wakes with approvals + green CI" test "$CODE" = 2
 expect "message says approvals and green CI" has "2 current-head approvals and green CI"
+expect "approval status does not invoke handler" lacks "/pr-watch-handler"
 expect "marked stopped" jq -e '.stopped' "$D/state.json"
 
 run_case approved-green-new-comment 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING], \"threads\": [$BOT]}"
@@ -130,9 +131,9 @@ expect "bot marked bot" has "[thread, bot] coderabbitai"
 expect "HTML stripped from summary" lacks "<b>"
 expect "resolved thread skipped" lacks "reviewer-carol"
 expect "own comment skipped" bash -c '[[ $(cat "$0") != *C4* ]]' "$D/state.json"
-expect "human instructions included" has "HUMAN threads and comments: never reply"
-expect "round summary requested" has "End the round with a short summary"
-expect "CodeRabbit push-back covered" has "Not worth fixing: reply on the thread with the reason and resolve it"
+expect "actionable feedback invokes handler" has "Invoke /pr-watch-handler in this session"
+expect "handler receives saved item file" has "$D/round-1.json"
+expect "hook no longer embeds remediation procedure" lacks "Handle the feedback in this agent session:"
 
 run_case branch-mismatch 0 '[]' -- "{\"head\": \"someone-elses-branch\", \"threads\": [$HUMAN]}"
 expect "tells the agent not to fix" has "isn't checked out"
@@ -142,7 +143,7 @@ expect "comment not marked seen" jq -e '.seen==[]' "$D/state.json"
 run_case conflict 0 '[]' -- '{"mergeable": "CONFLICTING"}'
 expect "conflict wakes the agent" has "1 merge conflict(s)"
 expect "conflict line names the base" has "[conflict] the PR branch conflicts with master"
-expect "merge instructions included" has "never rebase"
+expect "conflicts use the same handler" has "Invoke /pr-watch-handler in this session"
 
 run_case conflict-seen 1 "[\"conflict:$SHA\"]" -- '{"mergeable": "CONFLICTING"}'
 expect "same conflict not sent twice" has "nothing new"
@@ -171,6 +172,7 @@ expect "no watch after 6 rounds" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
 
 run_case quiet 0 '[]' -- "{\"checks\": [$PASSING]}"
 expect "quiet stop after the quiet period" has "nothing new"
+expect "quiet status does not invoke handler" lacks "/pr-watch-handler"
 expect "quiet stop not before 4 s" test "$SECS" -ge 4
 
 run_case ci-holds-quiet 0 '[]' PR_WATCH_MAX_ARM=8 -- "{\"checks\": [$RUNNING]}"
@@ -202,6 +204,7 @@ expect "unknown mergeability never ready" lacks "approvals and green CI"
 
 run_case partial-query 0 '[]' PR_WATCH_QUIET=1 -- '{"error":true}'
 expect "partial GraphQL data reported incomplete" has "monitoring incomplete"
+expect "incomplete snapshot is not a correction round" lacks "/pr-watch-handler"
 expect "partial result retains state" test -f "$D/state.json"
 
 run_case truncated-query 0 '[]' PR_WATCH_QUIET=1 -- '{"truncated":true}'
@@ -213,8 +216,8 @@ expect "different local head refuses remediation" has "local HEAD differs"
 expect "wrong head consumes no round" round_is 0
 
 run_case wrong-repo 0 '[]' -- "{\"headRepo\":\"other/widgets\", \"threads\":[$HUMAN]}"
-expect "same branch in wrong repository refused" has "push repository differs"
-expect "wrong repository consumes no round" round_is 0
+expect "same branch and SHA in another repository carries observed head repository" has '"headRepository":"other/widgets"'
+expect "observed identity is not mutation authorization" has "Observed identity is not mutation authorization"
 
 run_case settled-disappeared 0 '[]' PR_WATCH_QUIET=1 -- "{\"threads\":[$HUMAN]}" '{}'
 expect "disappeared feedback does not deliver empty round" round_is 0
@@ -247,9 +250,9 @@ response=$(state_cmd rearm "$URL")
 run_hook "$(rearm_input "$response" test "bash $HOOK rearm $URL")"
 expect "new feedback delivered" has "round 2/6"
 expect "only new item delivered" jq -e 'map(.id)==["C5"]' "$D/round-2.json"
-expect "agent owns decision" has "reject incorrect ones"
-expect "ask for material input" has "Ask Edward only"
-expect "no automatic PR edits" has "Never edit the PR title, description or Test Plan automatically"
+expect "new round routes to handler" has "Invoke /pr-watch-handler in this session"
+expect "missing handler requires safe stop" has "If the skill is unavailable, report that and retain the round for recovery"
+expect "notification includes observed checkout" has "Observed checkout:"
 
 # A normal push after remediation re-arms the same hook, with no lifecycle setup.
 mkdir -p "$ROOT/push-bin"
@@ -316,9 +319,9 @@ expect "CI overflow reported" has "including pagination"
 expect "CI overflow no round" round_is 0
 git -C "$REPO" remote set-url origin https://github.com/fork/widgets.git
 run_case fork-head 0 '[]' -- "{\"headRepo\":\"fork/widgets\",\"threads\":[$HUMAN]}"
-expect "fork push target" has "Verified push target: origin refs/heads/pr-branch in fork/widgets"
-expect "base is target repository" has "base: acme/widgets refs/heads/master"
-expect "explicit refspec" has 'git push "origin" HEAD:refs/heads/pr-branch'
+expect "fork head repository is passed as data" has '"headRepository":"fork/widgets"'
+expect "base repository is identified by PR URL" has "$URL"
+expect "base ref is passed as data" has '"baseRefName":"master"'
 git -C "$REPO" remote set-url origin https://github.com/acme/widgets.git
 echo "$PASS passed, $FAIL failed"
 (( FAIL == 0 ))

@@ -19,11 +19,14 @@ command -v timeout
 
 Stop if a script or tool is missing, or if GitHub authentication fails. Use `gh auth login` to sign in and your package manager to install missing tools. On Debian, `sudo apt install jq` installs jq.
 
-Ask what name the watcher should use. The scripts address Edward by default. For a different name, edit the installed `pr-watch.sh` and replace each occurrence of `Edward`.
+Ask what name the watcher should use. The hook and handler address Edward by default. For a different name, adjust both installed files. Install the handler alongside the existing hook; it is loaded only for actionable feedback or explicit recovery.
 
 ```bash
 mkdir -p ~/.claude/hooks
 cp hooks/pr-watch.sh hooks/pr-watch-session-end.sh hooks/pr-watch-test.sh ~/.claude/hooks/
+mkdir -p ~/.claude/skills/pr-watch-handler
+cp skills/pr-watch-handler/SKILL.md ~/.claude/skills/pr-watch-handler/
+test -s ~/.claude/skills/pr-watch-handler/SKILL.md
 bash -n ~/.claude/hooks/pr-watch.sh &&
   bash -n ~/.claude/hooks/pr-watch-session-end.sh &&
   bash -n ~/.claude/hooks/pr-watch-test.sh
@@ -101,7 +104,7 @@ Expect a successful exit and a summary ending in `0 failed`. The suite uses a te
 
 ### 4. Confirm permission to push
 
-Ask whether the watcher may commit and push review fixes and merge the base branch into the PR branch to resolve conflicts without asking each time. Record approval in the user's `CLAUDE.md` or memory. If approval is absent, the watcher can still report findings and ask before committing or pushing. Draft replies to human review threads for the user. Leave marking the PR ready and merging the PR to the user.
+Ask whether the receiving agent may commit and push review fixes and merge the base branch into the PR branch to resolve conflicts without asking each time. Record approval in the user's `CLAUDE.md` or memory. If approval is absent, the handler reports findings and asks before committing or pushing. Draft replies to human review threads for the user. Leave marking the PR ready and merging the PR to the user.
 
 ### 5. Reload and use the watcher
 
@@ -257,4 +260,4 @@ Keep the existing three watcher hooks. Stop old watchers before installation; le
 
 The hook polls every 120 seconds, batches CI/CD errors and comments, and retains the 30-minute idle window, six-round cap and two current-head human approvals with verified green CI. Incomplete GitHub responses are reported, not automatically paginated. Partial creation failures report any unique URL and ask the agent to inspect and start explicitly. No SessionStart or PreToolUse tracking, execution claims or automatic recovery engine.
 
-The existing agent verifies feedback, fixes or rejects findings, asks the user when input is required and re-arms on push or explicitly after handling feedback. Notification history is not completion evidence: inspect round files and `peek <url> --all` after interruption. No automatic PR title, description or Test Plan changes. Fixture tests do not establish live asyncRewake, GitHub payload or session lifecycle compatibility; smoke-test in an authorized repository.
+The hook checks the checkout branch and observed commit; actionable wakes pass the PR URL, observed identity, checkout and round file to [pr-watch-handler](skills/pr-watch-handler/SKILL.md). The receiving main agent loads the skill, assesses feedback before delegation and verifies the actual Git destination immediately before mutations. Idle/approval/incomplete-monitoring notices do not load the skill. Notification history is not completion evidence: inspect round files and `peek <url> --all` after interruption. If the skill is missing, stop remediation and recover after installing it. Install the updated skill, hook, tests, personas and PR-watch memory together; no new hook registrations or dependencies. Fixture tests verify the notification handoff, not model compliance. Live asyncRewake, skill invocation, GitHub payloads, session-end and handler permission/delegation behavior still require an authorized smoke test.
