@@ -1,6 +1,6 @@
 ---
 name: light-task-runner
-description: Autonomous delivery of clear, low-risk tasks through verified implementation and, when authorized, a draft PR.
+description: Autonomous task-to-draft-PR delivery for clear, low-risk implementation tasks. User invocation authorizes scoped draft delivery; delegated runs inherit caller authority.
 argument-hint: '[ticket or task]'
 ---
 
@@ -8,9 +8,9 @@ argument-hint: '[ticket or task]'
 
 ## Goal
 
-Own the task through the agreed destination. Establish the global objective/context requirements from the task, ticket, code and conversation, including observable acceptance criteria and a checkable exit condition. Confirm Light eligibility and authority; inspect working tree/index and preserve unrelated changes. Automatic invocation grants no implementation or PR authority; planning/assessment stays read-only.
+Deliver the requested Light task autonomously from requirements to a verified draft PR when invoked by the user for implementation or delegated with delivery authority, unless the user limits delivery. Establish the global objective/context requirements from the task, ticket, code and conversation. Confirm Light eligibility and inspect working tree/index; preserve unrelated changes.
 
-Explicit implementation invocation defaults to one scoped draft PR via create-pr unless restricted. Success requires acceptance criteria supported by evidence, required review and QA passed, and a verified draft PR link. Without delivery authority, finish at verified implementation. Never weaken the exit condition.
+Inherit authorized scope and gates without repeated approval. Automatic skill selection alone grants no authority; planning/assessment stays read-only. Success requires evidence of acceptance criteria, required review and QA passed, and a verified draft PR link via create-pr. If only implementation is authorized, finish at the verified diff. Never weaken the exit condition.
 
 ## Required gates
 

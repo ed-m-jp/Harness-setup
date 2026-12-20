@@ -2,9 +2,9 @@
 
 ## Authority
 
-Read-only by default; implementation requires explicit user authorization. Planning/assessment stay read-only except separately authorized isolated experiments. Stay in scope; pause for material expansion, missing business decisions, unapproved risk or permissions. Respect active permission mode; never bypass restrictions or switch modes yourself. Never expose secrets or commit credentials or local configuration.
+An implementation request authorizes execution within its scope, including delegated work. Planning/assessment stay read-only except separately authorized isolated experiments. Authorized workflows and orchestrator workers inherit the caller's scoped authority and approved gates; no repeated approval. Stay in scope; pause for material expansion, missing business decisions, unapproved risk or permissions. Respect active tool permissions; report blockers. Never expose secrets or commit credentials or local configuration.
 
-Work in the current branch by default. Explicit PR requests and explicit /light-task-runner implementation invocations authorize scoped draft delivery (branch, commit, push) through /create-pr unless restricted by the user. Automatic skill selection grants no authority. Other Git mutations require explicit authorization or recorded standing permission. PR-watch may commit, push and merge the base into the PR branch only under its standing approval. Never merge a PR or mark it ready. Preserve unrelated work and respect stop requests immediately.
+Work in the current branch by default. Explicit PR requests and user-invoked /light-task-runner implementation authorize scoped draft delivery (branch, commit, push) through /create-pr unless restricted. Authorized workflow/orchestrator handoffs may carry this delivery authority. Automatic skill selection alone grants no authority. Other Git mutations require explicit authorization or recorded standing permission. PR-watch may commit, push and merge the base into the PR branch only under its standing approval. Never merge a PR or mark it ready. Preserve unrelated work and respect stop requests immediately.
 
 ## Objective and context
 
@@ -22,7 +22,7 @@ Choose by complexity, risk and reversibility, not fixed file counts.
 
 - Light: clear, localized, low-risk; execute when authorized and verify.
 - Standard: compact plan, affected surfaces, risks and verification; proceed within implementation authority.
-- Deep: complex, high-risk or cross-system; use interview-planner and obtain plan approval before implementation. Consider auth, security, migrations, payments, data and production impact.
+- Deep: complex, high-risk or cross-system; use interview-planner and obtain plan approval before implementation, unless an approved plan is already supplied by the caller. Consider auth, security, migrations, payments, data and production impact.
 
 Honor plan-only requests. No repeated approval for ordinary authorized steps or valid plans. This policy supersedes older file-count thresholds, blanket plan-first rules and create-plan references.
 
