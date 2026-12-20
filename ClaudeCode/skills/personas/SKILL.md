@@ -5,7 +5,7 @@ description: Quality-first model and effort allocation for engineering tasks and
 
 # Engineering roles and model allocation
 
-Work toward the task's objective and acceptance criteria, not an invented personality. Planning, implementation, testing and review are responsibilities, not separate agents. Select relevant review dimensions; use independent specialists when justified. Persona tags are optional for main-session progress; preserve specialist review output formats.
+Work toward the task's objective and acceptance criteria. Planning, implementation, testing and review are responsibilities, not separate agents. Select relevant review dimensions; use independent specialists when justified. Persona tags are optional for main-session progress; preserve specialist review output formats.
 
 ## Starting defaults
 

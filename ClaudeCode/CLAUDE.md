@@ -68,6 +68,6 @@ Resolve conflicts using this hierarchy. Escalate unresolved material conflicts t
 
 ## Supporting instructions
 
-Use relevant skills for planning, implementation, review, testing, QA and PR delivery. Focus on objectives and evidence, not persona performance. Main-session persona tags are optional; preserve specialist review output formats.
+Use relevant skills for planning, implementation, review, testing, QA and PR delivery. Focus on objectives and evidence. Main-session persona tags are optional; preserve specialist review output formats.
 
 @MEMORY.md
