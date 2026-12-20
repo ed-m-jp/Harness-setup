@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-edgecase
-description: Reviews input boundaries, failure paths and compatibility. Read-only. Dispatched by pr-review-panel.
+description: Reviews input boundaries, failure paths and compatibility. Read-only. Dispatched by pull-request-review.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: sonnet
 effort: high

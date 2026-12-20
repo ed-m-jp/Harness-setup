@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-security
-description: Reviews trust boundaries, authorization and security. Read-only. Dispatched by pr-review-panel.
+description: Reviews trust boundaries, authorization and security. Read-only. Dispatched by pull-request-review.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 effort: high

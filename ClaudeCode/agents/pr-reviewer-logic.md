@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-logic
-description: Reviews logic, state, concurrency and contracts. Read-only. Dispatched by pr-review-panel.
+description: Reviews logic, state, concurrency and contracts. Read-only. Dispatched by pull-request-review.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 effort: high

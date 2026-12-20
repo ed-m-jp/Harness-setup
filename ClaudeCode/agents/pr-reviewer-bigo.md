@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-bigo
-description: Reviews complexity, resource usage, latency and recurring costs. Read-only. Dispatched by pr-review-panel.
+description: Reviews complexity, resource usage, latency and recurring costs. Read-only. Dispatched by pull-request-review.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 effort: high

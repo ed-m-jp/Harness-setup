@@ -206,3 +206,14 @@ The global reviewers are language-neutral. Install [generate-review-guidance](sk
 Only the index link loads with project memory at startup; the review skills read applicable guidance on demand. No profile is required for ordinary reviews. Guidance is contextual, not authorization. No automatic generation, hooks or settings changes.
 
 Before switching an existing project to the new reviewers, generate its guidance and compare coverage against any previously curated project checklists. Preserve distinctive domain knowledge that is not obvious from source alone. Re-run the skill after material architecture or convention changes, not after every commit. The guide is local to the repository's memory on this installation; it is not automatically shared with other machines.
+
+## Unified code review
+
+Install `pull-request-review/` with its `grimoire/` and `references/` directories and the updated review agents. The old `pr-review-panel` skill is retired; remove its obsolete installed copy (including old references) using your usual safe installation process, and restart Claude Code if needed. Update any external callers to the canonical skill; the Light-task-runner already uses its name.
+
+- `/pull-request-review local` — scoped local changes (fresh independent reviewer for self-authored/post-implementation changes).
+- `/pull-request-review local staged-only` — index-only review.
+- `/pull-request-review 123` — explicitly requested PR.
+- `/pull-request-review full-panel local` or `/pull-request-review full-panel 123` — all five specialists; adversary conditional on findings.
+
+`grimoire/` is our convention for on-demand procedures, not a Claude Code feature or another skill. The main skill reads the required procedure only when needed. Keep the shared finding format beside the canonical skill. No wrapper, automatic PR discovery or model change.

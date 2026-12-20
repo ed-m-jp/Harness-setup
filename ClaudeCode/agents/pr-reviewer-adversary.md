@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-adversary
-description: Reviewer-Adversary for the pr-review-panel skill. Independently evaluates consequential findings against code evidence, identifying false, overstated, supported or unresolved claims. Read-only. Use only when dispatched by pr-review-panel.
+description: Reviewer-Adversary for the pull-request-review skill. Independently evaluates consequential findings against code evidence, identifying false, overstated, supported or unresolved claims. Read-only. Use only when dispatched by pull-request-review.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: fable
 effort: high
