@@ -22,18 +22,21 @@ thread() { jq -nc --arg id "$1" --arg c "$2" --arg who "$3" --arg type "$4" --ar
 approved() { jq -nc --arg who "$1" --arg sha "$SHA" '{state:"APPROVED",commit:{oid:$sha},author:{login:$who,__typename:"User"}}'; }
 # A fake GitHub reply. $1 = spec: {state, head, checks, threads, latest}
 fx() { jq -n --argjson s "$1" --arg b "$BRANCH" --arg sha "$SHA" --arg url "$URL" '
-  def page($nodes): {nodes:$nodes,pageInfo:{hasNextPage:false,hasPreviousPage:false}};
+  def page($nodes): {nodes:$nodes,pageInfo:{hasNextPage:false,hasPreviousPage:false,endCursor:"last"}};
   ($s.sha // $sha) as $h |
   {data:{repository:{pullRequest:{
-    url:$url,number:777,state:($s.state // "OPEN"),headRefName:($s.head // $b),
+    id:"PR777",url:$url,number:777,state:($s.state // "OPEN"),headRefName:($s.head // $b),
     headRefOid:$h,headRepository:{nameWithOwner:($s.headRepo // "acme/widgets")},
     baseRefName:"master",mergeable:($s.mergeable // "MERGEABLE"),reviewDecision:($s.reviewDecision // null),
     commits:{nodes:[{commit:{oid:$h,statusCheckRollup:(if $s.nullCI then null else
-      {state:($s.rollupState // "SUCCESS"),contexts:page($s.checks // [])} end)}}]},
+      {id:"ROLLUP",state:($s.rollupState // "SUCCESS"),contexts:page($s.checks // [])} end)}}]},
     latestReviews:page($s.latest // []),reviews:page([]),comments:page([]),
     reviewThreads:page([($s.threads // [])[]|.comments=page(.comments.nodes)])
   }}}} |
   if $s.truncated then .data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage=true else . end |
+  if $s.overflow then .data.repository.pullRequest[$s.overflow].pageInfo |= (.hasNextPage=true|.endCursor="cursor1") else . end |
+  if $s.overflowThread then .data.repository.pullRequest.reviewThreads.nodes[0].comments.pageInfo |= (.hasNextPage=true|.endCursor="cursor1") else . end |
+  if $s.overflowCI then .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo |= (.hasNextPage=true|.endCursor="cursor1") else . end |
   if $s.error then .errors=[{message:"partial data"}] else . end' ; }
 
 # run_case <name> <round> <seen JSON> <extra VAR=value...> -- <spec...>; sets OUT CODE SECS D CALLS
@@ -45,9 +48,13 @@ run_case() {
   if [[ "$round" != none ]]; then echo "$round" > "$D/round"; echo "$seen" > "$D/seen.json"; fi
   : > "$CASE/fixtures"
   for s in "$@"; do fx "$s" > "$CASE/fx$i.json"; echo "$CASE/fx$i.json" >> "$CASE/fixtures"; i=$((i + 1)); done
-  local cmd="${CMD:-bash $HOOK rearm $URL}"
-  local input; input=$(jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg resp "${RESP:-}" \
-    '{tool_input: {command: $cmd}, tool_response: {stdout: $resp}, hook_event_name: "PostToolUse", session_id: "test", cwd: $cwd}')
+  local cmd="${CMD:-bash $HOOK rearm $URL}" response="${RESP:-}" event="${EVENT:-PostToolUse}"
+  if [[ -z "${CMD:-}" ]]; then
+    response=$(PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK" rearm "$URL") || { echo "Fixture preparation failed: $name"; exit 1; }
+  fi
+  local input; input=$(jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg resp "$response" --arg event "$event" \
+    '{tool_input:{command:$cmd},hook_event_name:$event,session_id:"test",cwd:$cwd}
+      + (if $event=="PostToolUseFailure" then {error:$resp} else {tool_response:{stdout:$resp}} end)')
   t0=$(date +%s)
   OUT=$(
     export PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 \
@@ -67,7 +74,17 @@ round_is() { [[ "$(jq -r '.round' "$D/state.json" 2>/dev/null)" == "$1" ]]; }
 seen_has() { jq -e --arg id "$1" '.seen|index($id) != null' "$D/state.json" >/dev/null 2>&1; }
 pending_has() { jq -e --arg id "$1" '[.pending.items[].id]|index($id) != null' "$D/state.json" >/dev/null 2>&1; }
 state_cmd() { PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK" "$@"; }
-ack_round() { state_cmd ack "$URL" "$1" >/dev/null; }
+claim_token() { jq -er '.pending.claim.token' "$D/state.json"; }
+ack_round() { local claim; claim=$(claim_token) || return 1; ACK_OUTPUT=$(state_cmd ack "$URL" "$1" "$claim"); }
+rearm_input() {
+  local response=$1 sid=$2 cmd=$3
+  jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg response "$response" --arg sid "$sid" '{tool_input:{command:$cmd},tool_response:{stdout:$response},hook_event_name:"PostToolUse",session_id:$sid,cwd:$cwd}'
+}
+run_hook() {
+  OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$1" 2>&1); CODE=$?
+  return 0
+}
+refuses() { if "$@" >/dev/null 2>&1; then return 1; else return 0; fi; }
 
 PASSING=$(check PHPStan COMPLETED SUCCESS 1)
 FAILING=$(check PHPCS COMPLETED FAILURE 61)
@@ -220,12 +237,21 @@ expect "automatic arm does not replay pending feedback" test "$CODE" = 0 -a -z "
 expect "automatic arm preserves round" round_is 1
 expect "stop retains pending round" state_cmd stop "$URL"
 expect "stopped round is recoverable" pending_has C1
-expect "explicit rearm clears stopped marker" state_cmd rearm "$URL"
-expect "wrong acknowledgement rejected" bash -c 'PR_WATCH_STATE_ROOT="$1" bash "$2" ack "$3" 2 >/dev/null 2>&1; [[ $? != 0 ]]' _ "$CASE/state" "$HOOK" "$URL"
-input=$(jq -nc --arg cmd "bash $HOOK rearm $URL" --arg cwd "$REPO" '{tool_input:{command:$cmd},hook_event_name:"PostToolUse",session_id:"recovery",cwd:$cwd}')
-OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
+old_claim=$(claim_token)
+expect "rearm without operator confirmation refused" refuses state_cmd rearm "$URL"
+expect "stopped claim cannot acknowledge" refuses state_cmd ack "$URL" 1 "$old_claim"
+response=$(state_cmd rearm "$URL" --previous-handler-stopped)
+expect "explicit recovery clears stopped marker" jq -e '.stopped==false and .pending.claim==null' "$D/state.json"
+input=$(rearm_input "$response" recovery "bash $HOOK rearm $URL --previous-handler-stopped")
+run_hook "$input"
 expect "explicit rearm replays same round" has "round 1/6"
 expect "replay consumes no additional round" round_is 1
+new_claim=$(claim_token)
+expect "recovery rotates execution claim" test "$new_claim" != "$old_claim"
+expect "stale claim cannot acknowledge recovered round" refuses state_cmd ack "$URL" 1 "$old_claim"
+expect "current claim is valid" state_cmd claim "$URL" 1 "$new_claim"
+expect "recovery requires external action reconciliation" has "RECOVERY: inspect current commits/diffs"
+expect "description edits forbidden" has "Never edit the PR title, description or Test Plan automatically"
 expect "acknowledge recovered round" ack_round 1
 expect "recovered event now acknowledged" seen_has C1
 expect "pending cleared only on ack" jq -e '.pending==null' "$D/state.json"
@@ -234,8 +260,8 @@ expect "pending cleared only on ack" jq -e '.pending==null' "$D/state.json"
 # Acknowledgement re-arms against current feedback, never repeats acknowledged IDs.
 SECOND=$(thread T5 C5 reviewer-new User)
 fx "{\"threads\":[$HUMAN,$SECOND]}" >"$CASE/fx0.json"
-input=$(jq -nc --arg cmd "bash $HOOK ack $URL 1" --arg cwd "$REPO" '{tool_input:{command:$cmd},hook_event_name:"PostToolUse",session_id:"recovery",cwd:$cwd}')
-OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
+input=$(rearm_input "$ACK_OUTPUT" recovery "bash $HOOK ack $URL 1 $new_claim")
+run_hook "$input"
 expect "ack hook re-arms for new feedback" has "round 2/6"
 expect "next round contains new item" pending_has C5
 expect "previously acknowledged item not repeated" jq -e '[.pending.items[].id]==["C5"]' "$D/state.json"
@@ -274,9 +300,95 @@ expect "session end clears only ownership" jq -e '.watch==null and .round==0 and
 # A stale process identity must not prevent recovery or signal that PID.
 state_cmd start "$URL" >/dev/null
 jq --arg pid "$" --arg boot "$(cat /proc/sys/kernel/random/boot_id)" '.watch={pid:$pid,start:"0",boot:$boot,token:"stale"}' "$D/state.json" >"$CASE/stale.json" && mv "$CASE/stale.json" "$D/state.json"
-OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input_b" 2>&1); CODE=$?
+# A new session may recover, but a cancelled session's delayed hook is inert.
+run_hook "$input_b"
+expect "delayed hook from cancelled session ignored" test "$CODE" = 0 -a -z "$OUT"
+response=$(state_cmd rearm "$URL")
+input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
+run_hook "$input"
 expect "stale PID identity permits recovery" has "nothing new"
 expect "stale watch is cleared safely" jq -e '.watch==null' "$D/state.json"
+
+
+# Late rearm after stop must not resurrect a watcher; neither can a consumed ticket.
+CMD="ls -la" run_case delayed-ticket 0 '[]' -- '{}'
+response=$(state_cmd rearm "$URL")
+input=$(rearm_input "$response" delayed "bash $HOOK rearm $URL")
+expect "stop after rearm command succeeds" state_cmd stop "$URL"
+run_hook "$input"
+expect "delayed rearm cannot resurrect stopped watch" test "$CODE" = 0 -a -z "$OUT"
+expect "stopped state preserved" jq -e '.stopped and .watch==null' "$D/state.json"
+response=$(state_cmd rearm "$URL")
+input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
+run_hook "$input"
+expect "fresh rearm can restart" has "nothing new"
+run_hook "$input"
+expect "consumed arm ticket cannot replay" test "$CODE" = 0 -a -z "$OUT"
+
+# A claimed round is not available to another handler, even though the watcher exited.
+run_case active-claim 0 '[]' -- "{\"threads\":[$HUMAN]}"
+old_claim=$(claim_token)
+expect "plain rearm refuses active claim" refuses state_cmd rearm "$URL"
+expect "wrong claim refused" refuses state_cmd ack "$URL" 1 "00000000-0000-0000-0000-000000000000"
+expect "session end cancels claim" state_cmd kill-session test
+expect "cancelled claim cannot mutate" refuses state_cmd claim "$URL" 1 "$old_claim"
+expect "cancelled claim cannot ack" refuses state_cmd ack "$URL" 1 "$old_claim"
+expect "cancelled pending item retained" pending_has C1
+
+# Cancellation is constant work, independent of the number of contended PR locks.
+mkdir -p "$CASE/state/.locks" "$CASE/state/acme_widgets_778"
+cp "$D/state.json" "$CASE/state/acme_widgets_778/state.json"
+(
+  flock -x 8
+  flock -x 9
+  touch "$CASE/locks-held"
+  sleep 4
+) 8>"$CASE/state/.locks/acme_widgets_777.lock" 9>"$CASE/state/.locks/acme_widgets_778.lock" &
+locker=$!
+for ((attempt=0;attempt<100;attempt++)); do [[ -f "$CASE/locks-held" ]] && break; sleep 0.05; done
+expect "fixture holds both PR locks" test -f "$CASE/locks-held"
+expect "session cancellation does not wait on either lock" timeout 2s env PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK" kill-session contended
+wait "$locker"
+
+CMD="gh pr create --draft --repo github.com/acme/widgets --head pr-branch --base master" EVENT=PostToolUseFailure RESP="Exit code 1: created $URL but attachment upload failed" run_case partial-create none '[]' -- "{\"threads\":[$HUMAN]}"
+expect "partial creation error recovers and arms" has "round 1/6"
+expect "partial creation still checks identity" pending_has C1
+CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="Exit code 1: created $URL but attachment upload failed" run_case partial-create-wrong-head none '[]' -- "{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"threads\":[$HUMAN]}"
+expect "partial creation with wrong head refused" has "recovered PR does not match"
+CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="Exit code 1: attachment upload failed" run_case partial-create-no-url none '[]' -- '{}'
+expect "missing recovery URL is explicit, not silent" has "without a unique PR URL"
+
+run_case overflow-diagnostic 0 '[]' PR_WATCH_QUIET=1 -- '{"overflow":"comments"}'
+expect "overflow identifies connection" has "pagination incomplete: comments"
+
+# Cursor fixtures keyed to exact parent node, connection and cursor.
+page_file="$ROOT/pages.json"
+jq -n --argjson t "$HUMAN" --argjson b "$BOT" --argjson ck "$FAILING" '
+  def page($nodes): {nodes:$nodes,pageInfo:{hasNextPage:false,hasPreviousPage:true,endCursor:"end"}};
+  [
+    {id:"PR777",field:"reviewThreads",cursor:"cursor1",response:{data:{node:{id:"PR777",reviewThreads:page([$t|.comments=page(.comments.nodes)|.comments.pageInfo.hasPreviousPage=false])}}}},
+    {id:"T2",field:"comments",cursor:"cursor1",response:{data:{node:{id:"T2",comments:page([$t.comments.nodes[0]])}}}},
+    {id:"ROLLUP",field:"contexts",cursor:"cursor1",response:{data:{node:{id:"ROLLUP",contexts:page([$ck])}}}}
+  ]' >"$page_file"
+run_case paginated-threads 0 '[]' "PR_WATCH_PAGE_FIXTURE=$page_file" -- '{"overflow":"reviewThreads"}'
+expect "overflowed review thread page recovered" pending_has C1
+run_case paginated-thread-comments 0 '[]' "PR_WATCH_PAGE_FIXTURE=$page_file" -- "{\"threads\":[$BOT],\"overflowThread\":true}"
+expect "nested thread comment page recovered" pending_has C1
+expect "initial thread comment retained" pending_has C2
+run_case paginated-ci 0 '[]' "PR_WATCH_PAGE_FIXTURE=$page_file" -- '{"overflowCI":true}'
+expect "overflowed CI page delivered" pending_has check:61
+run_case wrong-page-parent 0 '[]' PR_WATCH_QUIET=1 "PR_WATCH_PAGE_FIXTURE=$page_file" -- '{"overflow":"comments"}'
+expect "missing page fails closed" has "pagination incomplete: comments"
+expect "incomplete page consumes no round" round_is 0
+
+# Fork checkout: verify the destination repo/ref, not origin as the base.
+git -C "$REPO" remote set-url origin https://github.com/fork/widgets.git
+run_case fork-target 0 '[]' -- "{\"headRepo\":\"fork/widgets\",\"mergeable\":\"CONFLICTING\"}"
+expect "fork push ref explicitly named" has "Verified push target: origin refs/heads/pr-branch in fork/widgets"
+expect "base remains target repository" has "base: acme/widgets refs/heads/master"
+expect "explicit push refspec" has 'git push "origin" HEAD:refs/heads/pr-branch'
+expect "no implicit origin base merge" lacks "git fetch origin"
+git -C "$REPO" remote set-url origin https://github.com/acme/widgets.git
 
 echo
 if (( FAIL == 0 )); then echo "$PASS passed, 0 failed"; else echo "$PASS passed, $FAIL failed  (temp files kept: $ROOT)"; fi
