@@ -249,6 +249,7 @@ expect "closed state removed" test ! -d "$D"
 
 run_case recovery 0 '[]' -- "{\"threads\":[$HUMAN]}"
 expect "round persisted for recovery" pending_has C1
+expect "delivery releases polling ownership but keeps claim" jq -e '.watch==null and .pending.claim!=null' "$D/state.json"
 input=$(jq -nc --arg cmd "gh pr create --draft" --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:$cmd},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"duplicate",cwd:$cwd}')
 input=$(prepare_event "$input") || exit 1
 OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?

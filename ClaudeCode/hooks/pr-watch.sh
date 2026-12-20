@@ -89,7 +89,7 @@ proc_start() {
   local pid=$1 line rest
   local -a fields
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
-  IFS= read -r line <"/proc/$pid/stat" 2>/dev/null || return 1
+  IFS= read -r line 2>/dev/null <"/proc/$pid/stat" || return 1
   rest=${line##*) }
   read -r -a fields <<<"$rest"
   [[ "${fields[0]:-}" != Z && -n "${fields[19]:-}" ]] || return 1
@@ -109,7 +109,7 @@ session_dir() {
   digest=$(printf '%s' "$1" | sha256sum) || return 1
   printf '%s/.sessions/%s' "$STATE_ROOT" "${digest%% *}"
 }
-session_generation() { local gen; IFS= read -r gen <"$(session_dir "$1")/generation" 2>/dev/null && printf '%s\n' "$gen"; }
+session_generation() { local gen; IFS= read -r gen 2>/dev/null <"$(session_dir "$1")/generation" && printf '%s\n' "$gen"; }
 session_active() {
   [[ "$2" =~ ^[a-f0-9-]{36}$ && "$(session_generation "$1")" == "$2" ]]
 }
@@ -119,7 +119,7 @@ active_watch() {
   jq -e --arg token "$TOKEN" --arg sid "$WATCH_SESSION" --arg gen "$GENERATION" '
     .watch.token==$token and .session==$sid and .generation==$gen and .stopped==false
   ' >/dev/null <<<"$STATE" &&
-    IFS= read -r gen <"$GENERATION_FILE" 2>/dev/null && [[ "$gen" == "$GENERATION" ]]
+    IFS= read -r gen 2>/dev/null <"$GENERATION_FILE" && [[ "$gen" == "$GENERATION" ]]
 }
 live_watch() {
   watch_identity && [[ "$watch_stopped" == false && "$watch_boot" == "$(cat /proc/sys/kernel/random/boot_id)" ]] &&
@@ -449,6 +449,7 @@ Handle them now:
 EOF
     (( round >= MAX_ROUNDS )) && echo "This is the last round ($MAX_ROUNDS max): handle it, then stop and summarise for Edward what is left. The watcher will not re-arm."
   } >&2
+  release_watch
   exit 2
 }
 
