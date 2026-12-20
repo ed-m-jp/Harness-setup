@@ -201,6 +201,8 @@ For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into 
 
 ## Project-specific code review guidance
 
-The global review agents are language-neutral. Keep repository conventions, domain invariants, framework-specific checks and known cross-repo consumers in the project's `.claude/review-guidance.md` and existing project rules. The review panel and standard review use applicable sections when present; no profile is needed for other projects.
+The global reviewers are language-neutral. Install [generate-review-guidance](skills/generate-review-guidance/SKILL.md) with the other personal skills and run `/generate-review-guidance` from a repository to generate or refresh its own review knowledge. It uses the native project auto-memory folder (see [Claude Code memory](https://code.claude.com/docs/en/memory#storage-location)), not a tracked project file. If the session cannot identify the location, use `/memory` to confirm it.
 
-[Existing Laravel/Vue review guidance](projectSetting/review-guidance.md) preserves the previous project-specific checklists. Copy it only into the corresponding project, fill in any redacted identifiers, and keep it aligned with that project's rules. Do not install it globally. No profile is loaded automatically for unrelated repositories.
+Only the index link loads with project memory at startup; the review skills read applicable guidance on demand. No profile is required for ordinary reviews. Guidance is contextual, not authorization. No automatic generation, hooks or settings changes.
+
+Before switching an existing project to the new reviewers, generate its guidance and compare coverage against any previously curated project checklists. Preserve distinctive domain knowledge that is not obvious from source alone. Re-run the skill after material architecture or convention changes, not after every commit. The guide is local to the repository's memory on this installation; it is not automatically shared with other machines.
