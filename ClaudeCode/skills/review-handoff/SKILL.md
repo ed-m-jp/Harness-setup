@@ -1,6 +1,6 @@
 ---
 name: review-handoff
-description: organize ai code review handoffs using a per-run review folder under /reviews/review-yyyy-mm-dd-hhmmss/ with review.md for findings and status.yaml for remediation tracking. use when chatgpt is asked to review a codebase, write review findings, hand findings from one agent to another, or maintain a clean claude-to-codex review workflow with separated ownership of findings and status.
+description: organize ai code review handoffs using a per-run review folder under workspace-relative reviews/review-yyyy-mm-dd-hhmmss/ with review.md for findings and status.yaml for remediation tracking. use when chatgpt is asked to review a codebase, write review findings, hand findings from one agent to another, or maintain a clean claude-to-codex review workflow with separated ownership of findings and status.
 ---
 
 # Review Handoff
@@ -87,7 +87,7 @@ Rules:
 
 - Every item in `status.yaml` must reference a finding ID from `review.md`
 - Record notes for every non-open status
-- For fixed items, include changed files and tests added when relevant. Remediation source edits require separate implementation authority; status updates alone do not grant it.
+- For fixed items, include changed files and tests added when relevant. Remediation source edits require implementation authority under CLAUDE.md (existing authority suffices); status updates alone do not grant it.
 - Prefer updating structured fields over adding freeform prose outside the schema
 
 ## Review quality bar
