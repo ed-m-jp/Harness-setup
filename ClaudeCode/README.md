@@ -13,6 +13,8 @@ gh auth status
 jq --version
 git --version
 command -v setsid
+command -v flock
+command -v timeout
 ```
 
 Stop if a script or tool is missing, or if GitHub authentication fails. Use `gh auth login` to sign in and your package manager to install missing tools. On Debian, `sudo apt install jq` installs jq.
@@ -95,7 +97,7 @@ If either jq check fails, report the error and stop. The existing settings file 
 bash ~/.claude/hooks/pr-watch-test.sh
 ```
 
-Expect `49 passed, 0 failed`. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
+Expect all regression checks to pass. The suite uses a temporary Git repository and fake GitHub responses. If it reports a failure, share the `FAIL` lines and stop.
 
 ### 4. Confirm permission to push
 
@@ -109,7 +111,9 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 | --- | --- |
 | `bash ~/.claude/hooks/pr-watch.sh start <pr-url>` | Watch an existing PR |
 | `bash ~/.claude/hooks/pr-watch.sh status` | List watched PRs |
-| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Preview what the watcher would report |
+| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Read-only preview of the watcher state and GitHub feedback |
+| `bash ~/.claude/hooks/pr-watch.sh ack <pr-url> <round>` | Acknowledge a fully assessed round and re-arm through the hook |
+| `bash ~/.claude/hooks/pr-watch.sh rearm <pr-url>` | Explicit recovery/replay of a pending round without resetting its number |
 | `bash ~/.claude/hooks/pr-watch.sh stop <pr-url>` | Stop watching a PR |
 | `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for merged, closed, or stale PRs |
 
@@ -248,3 +252,13 @@ Install the full `skills/create-pr/` directory including its `grimoire/`, the up
 Migrate while no PR delivery is active: back up local settings, remove the old `pr-default-reviewers.sh` PostToolUse and PostToolUseFailure registrations, then delete that retired installed script if present. Keep the watcher and branch guard hooks unchanged. Keep the existing default reviewer environment variables. Reload Claude Code and verify old reviewer mutations are no longer registered. Existing external delivery callers must select reviewers through the canonical create-pr skill; they must not rely on the retired post-create mutation.
 
 The helper checks explicit github.com PR identity, draft status, paginated lookup, expected PR head and the exact remote branch SHA before new PR creation, and resolves explicit/default reviewer precedence. It performs no writes. Task ownership, remote Git history, QA provenance, staged scope and authorization are still caller responsibilities. Use explicit github.com repository targets for all delivery operations. Repeat the lookup before push and PR creation/edit as directed; the final new-PR check must compare the actual remote branch SHA to the validated commit. GitHub changes can still race between a read and a write. No new Git authority or universal Git sandbox is claimed. Smoke-test a new draft and an existing draft in an authorized repository, reviewer defaults/explicit/none, partial attachment upload recovery, current evidence and PR-watch arming before relying on the installed workflow. Existing draft review requests are preserved by default.
+
+## PR watcher reliability migration
+
+Stop existing watchers and finish or record any outstanding review round before installing the updated Bash scripts. Linux/WSL with flock, timeout, jq, Git, gh and /proc is required. Existing per-PR round/seen files are migrated under a lock; previously delivered legacy IDs cannot be distinguished from acknowledged IDs, so inspect outstanding feedback before migration. Never start the old and new watcher against the same state. The old PID is not signalled.
+
+The watcher now uses atomic state.json updates, one per-PR lock and a process identity/ownership token. Stop/session-end invalidate ownership cooperatively; a sleeping old hook exits at its next check, without killing an unrelated PID. Automatic re-arm does not steal an active watch or replay a pending correction. Explicit rearm is for recovery; it replays the same persisted round, without another round count. Acknowledge only after all items have a disposition (including verified push when needed); automatic re-arm follows ack. Stop, session end and crashes retain unacknowledged feedback. No additional AI calls.
+
+Green CI requires a complete non-empty set of relevant successful checks, known mergeability, no changes-requested decision and two distinct human approvals of the current head. Incomplete/malformed/truncated GraphQL snapshots block delivery/readiness and retain state; pagination overflow needs manual inspection rather than silently omitting feedback. The watcher checks the exact local head commit and GitHub push repository before waking for fixes. Current commit and scope still need verification before mutations. Acknowledgement is not proof of remediation, only a recorded completion decision. Closed/merged PRs stop; pruning never infers closure from an API failure or removes pending feedback based on age alone.
+
+CI uses fake GitHub responses; actual asyncRewake, session shutdown, GitHub GraphQL payloads, ack/rearm and existing workflow integration still need a live authorized smoke test. Keep the existing 120-second poll, 30-minute idle, 6-round maximum and human merge policy. The on-demand handler and model selection remain for 7c.

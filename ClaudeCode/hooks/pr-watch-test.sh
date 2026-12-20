@@ -8,7 +8,9 @@ ROOT=$(mktemp -d)
 # Removed on exit, interrupted runs included; kept when a check failed so it can be inspected.
 trap '[[ $FAIL == 0 && $ROOT == /tmp/tmp.* ]] && rm -r -- "$ROOT"' EXIT
 REPO="$ROOT/repo"; BRANCH="pr-branch"
-git init -q -b "$BRANCH" "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git init -q -b "$BRANCH" "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init || exit 1
+git -C "$REPO" remote add origin https://github.com/acme/widgets.git || exit 1
+SHA=$(git -C "$REPO" rev-parse HEAD) || exit 1
 PASS=0; FAIL=0
 
 check()  { jq -nc --arg n "$1" --arg s "$2" --arg c "$3" --argjson id "$4" --arg app "${5:-github-actions}" \
@@ -16,12 +18,22 @@ check()  { jq -nc --arg n "$1" --arg s "$2" --arg c "$3" --argjson id "$4" --arg
 status() { jq -nc --arg n "$1" --arg s "$2" '{__typename: "StatusContext", context: $n, state: $s, targetUrl: "https://ci.example/\($n)"}'; }
 thread() { jq -nc --arg id "$1" --arg c "$2" --arg who "$3" --arg type "$4" --argjson resolved "${5:-false}" \
   '{id: $id, isResolved: $resolved, path: "app/X.php", line: 3, comments: {nodes: [{id: $c, body: "<b>please</b> rename this", url: "https://x/\($c)", author: {login: $who, __typename: $type}}]}}'; }
-approved() { jq -nc --arg who "$1" '{state: "APPROVED", author: {login: $who, __typename: "User"}}'; }
+approved() { jq -nc --arg who "$1" --arg sha "$SHA" '{state:"APPROVED",commit:{oid:$sha},author:{login:$who,__typename:"User"}}'; }
 # A fake GitHub reply. $1 = spec: {state, head, checks, threads, latest}
-fx() { jq -n --argjson s "$1" --arg b "$BRANCH" '{data: {repository: {pullRequest: {
-  state: ($s.state // "OPEN"), headRefName: ($s.head // $b), baseRefName: "master", mergeable: ($s.mergeable // "MERGEABLE"),
-  commits: {nodes: [{commit: {oid: "sha1", statusCheckRollup: {contexts: {nodes: ($s.checks // [])}}}}]},
-  latestReviews: {nodes: ($s.latest // [])}, reviews: {nodes: []}, comments: {nodes: []}, reviewThreads: {nodes: ($s.threads // [])}}}}}'; }
+fx() { jq -n --argjson s "$1" --arg b "$BRANCH" --arg sha "$SHA" --arg url "$URL" '
+  def page($nodes): {nodes:$nodes,pageInfo:{hasNextPage:false,hasPreviousPage:false}};
+  ($s.sha // $sha) as $h |
+  {data:{repository:{pullRequest:{
+    url:$url,number:777,state:($s.state // "OPEN"),headRefName:($s.head // $b),
+    headRefOid:$h,headRepository:{nameWithOwner:($s.headRepo // "acme/widgets")},
+    baseRefName:"master",mergeable:($s.mergeable // "MERGEABLE"),reviewDecision:($s.reviewDecision // null),
+    commits:{nodes:[{commit:{oid:$h,statusCheckRollup:(if $s.nullCI then null else
+      {state:"SUCCESS",contexts:page($s.checks // [])} end)}}]},
+    latestReviews:page($s.latest // []),reviews:page([]),comments:page([]),
+    reviewThreads:page([($s.threads // [])[]|.comments=page(.comments.nodes)])
+  }}}} |
+  if $s.truncated then .data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage=true else . end |
+  if $s.error then .errors=[{message:"partial data"}] else . end' ; }
 
 # run_case <name> <round> <seen JSON> <extra VAR=value...> -- <spec...>; sets OUT CODE SECS D CALLS
 run_case() {
@@ -50,8 +62,11 @@ bad()  { FAIL=$((FAIL + 1)); echo "FAIL  $CUR: $1"; echo "      exit=$CODE secs=
 expect() { local desc=$1; shift; if "$@"; then ok "$desc"; else bad "$desc"; fi; }
 has()    { grep -qF -- "$1" <<<"$OUT"; }
 lacks()  { ! grep -qF -- "$1" <<<"$OUT"; }
-round_is() { [[ "$(cat "$D/round" 2>/dev/null)" == "$1" ]]; }
-seen_has() { jq -e --arg id "$1" 'index($id) != null' "$D/seen.json" >/dev/null 2>&1; }
+round_is() { [[ "$(jq -r '.round' "$D/state.json" 2>/dev/null)" == "$1" ]]; }
+seen_has() { jq -e --arg id "$1" '.seen|index($id) != null' "$D/state.json" >/dev/null 2>&1; }
+pending_has() { jq -e --arg id "$1" '[.pending.items[].id]|index($id) != null' "$D/state.json" >/dev/null 2>&1; }
+state_cmd() { PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK" "$@"; }
+ack_round() { state_cmd ack "$URL" "$1" >/dev/null; }
 
 PASSING=$(check PHPStan COMPLETED SUCCESS 1)
 FAILING=$(check PHPCS COMPLETED FAILURE 61)
@@ -67,8 +82,8 @@ expect "state folder removed" test ! -d "$D"
 
 run_case approved-green 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING]}"
 expect "wakes with approvals + green CI" test "$CODE" = 2
-expect "message says approvals and green CI" has "2 approvals and green CI"
-expect "marked stopped" test -f "$D/stopped"
+expect "message says approvals and green CI" has "2 current-head approvals and green CI"
+expect "marked stopped" jq -e '.stopped' "$D/state.json"
 
 run_case approved-green-new-comment 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING], \"threads\": [$BOT]}"
 expect "does not stop on approvals while a comment is unseen" lacks "green CI"
@@ -85,7 +100,10 @@ expect "waits for running CI, then sends at the 3 s cap" test "$SECS" -ge 3
 expect "one failing check delivered" has "0 new comment(s), 1 failing check(s)"
 expect "check line shown" has "[check] PHPCS: FAILURE"
 expect "round 1" round_is 1
-expect "check marked seen" seen_has "check:61"
+expect "check retained pending" pending_has "check:61"
+expect "not seen before acknowledgement" bash -c 'jq -e ".seen|length==0" "$0" >/dev/null' "$D/state.json"
+expect "ack succeeds" ack_round 1
+expect "check marked seen after ack" seen_has "check:61"
 
 run_case fail-then-ci-done 0 '[]' PR_WATCH_MAX_CI_WAIT=100 -- "{\"checks\": [$FAILING, $RUNNING]}" "{\"checks\": [$FAILING, $RUNNING]}" "{\"checks\": [$FAILING, $(check tests-pest COMPLETED FAILURE 62)]}"
 expect "sends once CI finished, both failures in one round" has "2 failing check(s)"
@@ -98,7 +116,7 @@ expect "human marked HUMAN" has "[thread, HUMAN] reviewer-bob"
 expect "bot marked bot" has "[thread, bot] coderabbitai"
 expect "HTML stripped from summary" lacks "<b>"
 expect "resolved thread skipped" lacks "reviewer-carol"
-expect "own comment skipped" bash -c '[[ $(cat "$0") != *C4* ]]' "$D/seen.json"
+expect "own comment skipped" bash -c '[[ $(cat "$0") != *C4* ]]' "$D/state.json"
 expect "human instructions included" has "HUMAN threads and comments: never reply"
 expect "round summary requested" has "End the round with a short summary"
 expect "CodeRabbit push-back covered" has "Not worth fixing: reply on the thread with the reason and resolve it"
@@ -106,17 +124,17 @@ expect "CodeRabbit push-back covered" has "Not worth fixing: reply on the thread
 run_case branch-mismatch 0 '[]' -- "{\"head\": \"someone-elses-branch\", \"threads\": [$HUMAN]}"
 expect "tells the agent not to fix" has "isn't checked out"
 expect "round not used" round_is 0
-expect "comment not marked seen" bash -c '[[ $(tr -d " \n" < "$0") == "[]" ]]' "$D/seen.json"
+expect "comment not marked seen" jq -e '.seen==[] and .pending==null' "$D/state.json"
 
 run_case conflict 0 '[]' -- '{"mergeable": "CONFLICTING"}'
 expect "conflict wakes the agent" has "1 merge conflict(s)"
 expect "conflict line names the base" has "[conflict] the PR branch conflicts with master"
 expect "merge instructions included" has "never rebase"
 
-run_case conflict-seen 1 '["conflict:sha1"]' -- '{"mergeable": "CONFLICTING"}'
+run_case conflict-seen 1 "[\"conflict:$SHA\"]" -- '{"mergeable": "CONFLICTING"}'
 expect "same conflict not sent twice" has "nothing new"
 
-run_case approved-green-conflicting 0 '["conflict:sha1"]' -- "{\"mergeable\": \"CONFLICTING\", \"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING]}"
+run_case approved-green-conflicting 0 "[\"conflict:$SHA\"]" -- "{\"mergeable\": \"CONFLICTING\", \"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING]}"
 expect "does not stop on approvals while conflicting" lacks "green CI"
 
 run_case mergeable-unknown 0 '[]' -- '{"mergeable": "UNKNOWN"}'
@@ -150,7 +168,59 @@ expect "other Bash commands do nothing" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS
 
 CMD="gh pr create --draft --title x --body-file y" RESP="$URL" run_case pr-create none '[]' -- "{\"threads\": [$HUMAN]}"
 expect "gh pr create starts a fresh watch" has "round 1/6"
-expect "stores the PR URL" bash -c '[[ $(cat "$0") == "$1" ]]' "$D/url" "$URL"
+expect "stores the PR URL" jq -e --arg url "$URL" '.url==$url' "$D/state.json"
+
+
+run_case stale-approval 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\": [$(approved a | jq '.commit.oid="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"'), $(approved b)], \"checks\": [$PASSING]}"
+expect "stale approval does not count" lacks "approvals and green CI"
+
+run_case empty-ci 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": []}"
+expect "empty CI never green" lacks "approvals and green CI"
+expect "reports unconfirmed CI" has "CI is not confirmed green"
+
+run_case null-ci 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\": [$(approved a), $(approved b)], \"nullCI\": true}"
+expect "null rollup never green" lacks "approvals and green CI"
+
+run_case cancelled-ci 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$(check build COMPLETED CANCELLED 75)]}"
+expect "cancelled CI never green" lacks "approvals and green CI"
+
+run_case unknown-mergeability 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\": [$(approved a), $(approved b)], \"mergeable\":\"UNKNOWN\", \"checks\": [$PASSING]}"
+expect "unknown mergeability never ready" lacks "approvals and green CI"
+
+run_case partial-query 0 '[]' PR_WATCH_QUIET=1 -- '{"error":true}'
+expect "partial GraphQL data reported incomplete" has "monitoring incomplete"
+expect "partial result retains state" test -f "$D/state.json"
+
+run_case truncated-query 0 '[]' PR_WATCH_QUIET=1 -- '{"truncated":true}'
+expect "truncated pages reported incomplete" has "monitoring incomplete"
+expect "truncated result not acknowledged" jq -e '.seen==[] and .pending==null' "$D/state.json"
+
+run_case wrong-sha 0 '[]' -- "{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"threads\":[$HUMAN]}"
+expect "different local head refuses remediation" has "local HEAD differs"
+expect "wrong head consumes no round" round_is 0
+
+run_case wrong-repo 0 '[]' -- "{\"headRepo\":\"other/widgets\", \"threads\":[$HUMAN]}"
+expect "same branch in wrong repository refused" has "push repository differs"
+expect "wrong repository consumes no round" round_is 0
+
+run_case settled-disappeared 0 '[]' PR_WATCH_QUIET=1 -- "{\"threads\":[$HUMAN]}" '{}'
+expect "disappeared feedback does not deliver empty round" round_is 0
+expect "disappeared feedback not acknowledged" jq -e '.pending==null and .seen==[]' "$D/state.json"
+
+run_case settled-closed 0 '[]' -- "{\"threads\":[$HUMAN]}" '{"state":"MERGED"}'
+expect "closed during settle not delivered" test "$CODE" = 0
+expect "closed state removed" test ! -d "$D"
+
+run_case recovery 0 '[]' -- "{\"threads\":[$HUMAN]}"
+expect "round persisted for recovery" pending_has C1
+expect "wrong acknowledgement rejected" bash -c 'PR_WATCH_STATE_ROOT="$1" bash "$2" ack "$3" 2 >/dev/null 2>&1; [[ $? != 0 ]]' _ "$CASE/state" "$HOOK" "$URL"
+input=$(jq -nc --arg cmd "bash $HOOK rearm $URL" --arg cwd "$REPO" '{tool_input:{command:$cmd},hook_event_name:"PostToolUse",session_id:"recovery",cwd:$cwd}')
+OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
+expect "explicit rearm replays same round" has "round 1/6"
+expect "replay consumes no additional round" round_is 1
+expect "acknowledge recovered round" ack_round 1
+expect "recovered event now acknowledged" seen_has C1
+expect "pending cleared only on ack" jq -e '.pending==null' "$D/state.json"
 
 echo
 if (( FAIL == 0 )); then echo "$PASS passed, 0 failed"; else echo "$PASS passed, $FAIL failed  (temp files kept: $ROOT)"; fi
