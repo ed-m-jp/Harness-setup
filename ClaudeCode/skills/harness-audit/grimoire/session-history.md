@@ -1,6 +1,6 @@
 # Historical session audit (read-only)
 
-Load only for an explicitly requested historical/session audit. Ordinary context-audit stays unchanged. Follow global scope, confidentiality and delegation rules.
+Load for harness-audit history, or selectively for reflect when current-session evidence needs a targeted check. Reflect never broadens to other sessions. Follow global scope, confidentiality and delegation rules.
 
 ## Scope and data
 
@@ -16,8 +16,8 @@ Look for recurring user corrections, avoidable fact questions, repetitive invest
 
 For evidence audits (inspired by show-me-your-work), trace material decisions and completion/QA claims to actual recorded actions and permitted evidence. Mark proven, contradicted or unavailable. Distinguish a missing artifact or incomplete log from a failed check. Reconstruct only the prior state needed to understand the issue (recall-style); do not broaden into unrelated historical work or assume old state is current. Verify current state only when relevant and authorized. No new mandatory decision trail or cross-vendor delegation.
 
-## Recommend, do not edit
+## Apply the harness-audit recommendation rules
 
 Read the relevant current skill/policy before proposing any change. Drop findings already clearly addressed unless evidence suggests a trigger/implementation gap. Prefer existing procedures, small fixes and deterministic checks over extra prose. Separate durable, recurring findings from one-offs, false positives and measurement gaps. Report aggregate metrics separately from qualitative observations.
 
-For each retained finding: problem, scoped evidence (redacted local pointer when permitted), frequency/sample size, impact, relevant existing instruction, smallest recommendation, and how to validate it. Preserve safety and quality constraints; state unknowns. Do not claim causal gains from retrospective comparisons. No automatic edits to skills, memory, settings, hooks, permissions or logs. Implementation requires separate authorization.
+Report frequency/sample size and coverage for historical findings; do not infer that a session used the current harness merely from its date. Use the core skill's recommendation and verification contract. Preserve all read-only and data handling restrictions.

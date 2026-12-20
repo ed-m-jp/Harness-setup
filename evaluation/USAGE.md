@@ -46,22 +46,55 @@ The collector reads parent JSONL transcripts directly in that directory and matc
 
 Date filters select records, not complete sessions. Forked records and incomplete metadata still limit attribution; cross-role conflicts are explicitly separated. A report cannot establish task success, latency, price, exact harness revision or comparative improvement. Do not compare differently sized or differently scoped workloads as if they were equivalent. Keep aggregates private unless sharing is authorized.
 
-## 3. Run the qualitative audit
+## 3. Install and use harness-audit
 
-Install/update the existing context-audit skill and its grimoire/session-history.md reference through your normal reviewed harness installation, preserving the directory layout. There is no new always-loaded skill or hook.
+The new skill is opt-in and separate from context-audit (which continues to inspect context footprint, instructions and configuration). Install the full reviewed skill directory, including its Grimoire, via your normal harness installation. From the repository root, if using the standard personal skill directory:
 
-In your authorized Claude Code environment, explicitly request:
-
-```text
-/context-audit Audit the historical session metrics in my local
-claude-harness-metrics.json. Review context/delegation inefficiencies,
-verification gaps and recurring skill problems for this project.
-Read-only. Use aggregates first. Do not read raw transcripts yet.
+```sh
+config="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+mkdir -p "$config/skills"
+cp -R ClaudeCode/skills/harness-audit "$config/skills/"
 ```
 
-Supply the actual report path. Claude should identify gaps and propose the smallest changes, not modify the harness. If necessary, ask separately for a targeted qualitative sample, specifying the authorized project, dates, sample size and data handling restrictions. Use only approved, minimized/redacted excerpts. Unlike the Python collector, material supplied to Claude for reasoning may be processed by the configured model service. Do not give Claude raw company logs or sensitive material unless your organization's policy explicitly permits that processing. If it does not, keep the audit aggregate-only or review examples locally yourself.
+Preserve local customizations and restart Claude Code if needed. If you installed the experimental historical context-audit route from an earlier PR revision, restore its reviewed SKILL.md and remove only the obsolete installed context-audit/grimoire/session-history.md through your normal safe update procedure. No new hook, settings or automatic history scan.
 
-For a specific run with suspicious verification claims, request an evidence audit within that same scope: compare claims and material decisions with recorded tool results and actual permitted artifacts; distinguish missing evidence from a proven failure. No mandatory extra logs or cross-vendor reviewers.
+### Reflect — learn from the current session
+
+At the end of a problematic task, or when you notice a recurring-looking mistake:
+
+```text
+/harness-audit reflect
+```
+
+This reviews visible current-session decisions, user corrections, verification and skill selection. Additional current-session evidence is read only as needed and within explicit data scope. It recommends the smallest durable change and a way to verify it. It does not read other sessions or modify skills.
+
+### History — audit real workloads
+
+After generating the local metrics report in section 2:
+
+```text
+/harness-audit history Review my local claude-harness-metrics.json for
+this project's last month. Identify delegation inefficiencies, verification
+gaps and recurring skill problems. Use aggregates only for now.
+```
+
+Supply the actual report path, authorized project and precise dates (match the collection filter). If necessary, separately authorize a bounded qualitative sample and specify permitted sources and data handling. Use only approved minimized/redacted excerpts. Unlike the Python collector, material supplied to Claude for reasoning may be processed by the configured model service. Do not give Claude raw company logs or sensitive material unless organizational policy permits that processing. Otherwise stay aggregate-only or review examples locally yourself.
+
+For a suspicious verification claim, ask for an evidence audit in reflect or history mode: compare claims and decisions with recorded tool results and permitted artifacts. Distinguish missing evidence from a failed check. No mandatory extra logs or cross-vendor reviews.
+
+### Compare — assess whether a harness change worked
+
+In a separate evaluator session, not an agent undergoing a trial:
+
+```text
+/harness-audit compare Compare the pre-audit baseline and post-Step-9
+revision pinned in evaluation/README.md. Map the changes to the evaluation
+cases, check available results, and report unverified improvements or regressions.
+```
+
+Supply the harness checkout and actual results when available. For a later change, specify its baseline and candidate SHAs instead. The audit distinguishes source-level changes, actual loaded configuration and observed outcomes. Without live results it can identify risks and gaps, but cannot certify improvement. It does not launch A/B trials or substitute for the independent operator oracle. Keep the scoring key outside evaluated sessions.
+
+All three modes are read-only. They may recommend improving, merging, removing or creating a skill, or replacing an instruction with a deterministic check. Approve implementation separately.
 
 ## 4. Run the controlled A/B evaluation
 

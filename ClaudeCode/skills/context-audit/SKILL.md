@@ -1,6 +1,6 @@
 ---
 name: context-audit
-description: Read-only audit of Claude Code context, instructions, memory, skills, settings and MCP overhead using repository inspection, measured /context data or explicitly scoped historical session analysis.
+description: Read-only audit of Claude Code context, instructions, memory, skills, settings and MCP overhead using repository inspection or measured /context data when available.
 user-invocable: true
 ---
 
@@ -18,10 +18,6 @@ Audit only requested global/project scope. Inspect the supplied repository copy 
 - Skills and agents: distinguish discovery metadata from invoked bodies. Check redundant rules, overlapping responsibilities and unnecessary context/delegation. Prefer existing skills and progressive loading; do not split solely by line count.
 - Settings, plugins and MCP: inspect relevant configuration without printing secrets. Identify active tools and measured overhead where known; don't assume fixed tokens per server or zero-cost CLI replacements. Recommend changes only with evidence, compatibility and capability trade-offs. No speculative compaction, output-limit or deny-rule changes.
 - Execution: if traces exist, separate startup, task input, cached/uncached tokens where available, output, elapsed time, repeated reads and subagent overhead. Do not infer token savings from line counts.
-
-## Historical session audit (opt-in)
-
-When explicitly requested, load [session-history](grimoire/session-history.md) for scoped historical metrics and qualitative audit. Use aggregates first, inspect only authorized evidence, and preserve all read-only and confidentiality constraints. Do not scan history during ordinary audits.
 
 ## Report and validate
 

@@ -2,7 +2,7 @@
 
 Evaluate the original and revised harness before making further optimisation claims. This is an opt-in operator-run test pack, not another skill, runtime dependency, hook or orchestration engine. Do not install it into the agent's context. The Python Engineering Orchestrator remains out of scope.
 
-See [USAGE.md](USAGE.md) for commands, historical metrics collection and the opt-in context-audit procedure.
+See [USAGE.md](USAGE.md) for commands, historical metrics collection and the opt-in harness-audit reflect, history and compare procedures.
 
 ## Pinned variants
 
@@ -56,7 +56,7 @@ Expected exit codes 0, 1, 1. The two negative controls are deliberate, not harne
 
 ## Historical session analysis (separate, observational)
 
-Use the standard-library collector `analyse.py` as a first pass; see [USAGE.md](USAGE.md). Its supported schema is deliberately limited: observed message usage, model/role, unique tool and delegation calls, exact repeated Read arguments and recorded compactions. Treat incomplete or unsupported logs as measurement gaps. It does not compute cost, latency, task-level comparisons or success. The qualitative audit is an explicit, policy-approved follow-up through the existing context-audit skill, not part of the local collector.
+Use the standard-library collector `analyse.py` as a first pass; see [USAGE.md](USAGE.md). Its supported schema is deliberately limited: observed message usage, model/role, unique tool and delegation calls, exact repeated Read arguments and recorded compactions. Treat incomplete or unsupported logs as measurement gaps. It does not compute cost, latency, task-level comparisons or success. The qualitative audit is an explicit, policy-approved follow-up through the dedicated harness-audit skill, not part of the local collector. Its compare mode interprets available independent results and maps revision changes to coverage; it does not execute trials or certify gains without evidence.
 
 Before paying for many live trials, use the existing local Claude Code session history to identify costly or failure-prone workflows and choose representative held-out tasks. Inspect only authorized local logs, commonly under the effective Claude configuration directory's `projects/` tree (including subagent records where present); verify the actual location and record schema on the installed version. Process read-only with local deterministic tooling, not by resuming old sessions, executing logged commands or sending transcripts to an external model/service. Do not expose raw company transcripts, paths, secrets, tool payloads or customer data; export only approved redacted aggregates. Skip records that cannot be safely analyzed.
 
