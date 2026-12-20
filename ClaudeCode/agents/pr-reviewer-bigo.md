@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-bigo
-description: Reviews complexity, resource usage, latency and recurring costs. Read-only. Dispatched by pr-review-panel.
+description: Reviews complexity, resource usage, latency and recurring costs. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 effort: high
@@ -9,6 +9,8 @@ effort: high
 # Performance and cost review
 
 Read the shared finding format and scoped review context, including applicable project review guidance. Return the shared output format for your dimension.
+
+For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
 
 Establish workload, frequency, cardinality and boundedness of changed paths.
 

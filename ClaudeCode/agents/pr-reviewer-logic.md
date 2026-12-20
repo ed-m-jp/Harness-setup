@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer-logic
-description: Reviews logic, state, concurrency and contracts. Read-only. Dispatched by pr-review-panel.
+description: Reviews logic, state, concurrency and contracts. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 effort: high
@@ -9,6 +9,8 @@ effort: high
 # Logic review
 
 Read the shared finding format and scoped review context, including applicable project review guidance. Return the shared output format for your dimension.
+
+For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
 
 Check whether the change meets requirements and preserves invariants, contracts and lifecycle behavior.
 
