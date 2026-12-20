@@ -15,13 +15,13 @@ Use a dedicated review run directory for each review cycle:
 - Codex or the fixing agent updates `status.yaml`
 - Do not let both agents freely rewrite the same prose sections
 
-Review folders must live under `/reviews/` and use this exact folder naming pattern:
+Review folders live under `reviews/` relative to the agreed repository or handoff workspace root, not the filesystem root. Create or update handoff files only when the caller authorizes that deliverable; automatic skill selection or a read-only review alone grants no write authority. Use this exact folder naming pattern:
 
 `review-YYYY-MM-DD-HHMMSS`
 
 Example path:
 
-`/reviews/review-2026-03-29-142355/`
+`reviews/review-2026-03-29-142355/`
 
 Each review run directory must contain:
 
@@ -30,7 +30,7 @@ Each review run directory must contain:
 
 ## Workflow
 
-1. Create a new review run directory under `/reviews/`
+1. For a new authorized handoff, create a new review run directory under `reviews/`
 2. Write findings into `review.md`
 3. Track remediation state in `status.yaml`
 4. Preserve `review.md` as the source review artifact
@@ -49,9 +49,9 @@ When a new review session starts, generate a timestamped folder name in this for
 
 `review-YYYY-MM-DD-HHMMSS`
 
-Use the helper script:
+Resolve `scripts/generate_review_dir.py` relative to this installed skill, then run `python3 <resolved-script-path>` from the agreed workspace root. The helper creates a new timestamped directory and refuses an existing one. Do not overwrite an existing run; for remediation, use the caller's specified run, or establish which run is intended before writing.
 
-`python scripts/generate_review_dir.py`
+If the helper is unavailable, create the same structure manually only within the authorized workspace. Replace template placeholders with actual findings and matching status items; for no findings use an explicit no-findings report and `items: []`.
 
 That script creates:
 
@@ -68,7 +68,7 @@ Rules:
 - Include severity, category, files, confidence, problem, why it matters, and recommended fix
 - Keep findings actionable
 - Avoid style-only nitpicks unless they materially affect correctness, maintainability, security, or testability
-- Do not mark items fixed in `review.md`
+- Do not mark items fixed in `review.md`; preserve the original report after handoff.
 
 ## Writing `status.yaml`
 
@@ -87,7 +87,7 @@ Rules:
 
 - Every item in `status.yaml` must reference a finding ID from `review.md`
 - Record notes for every non-open status
-- For fixed items, include changed files and tests added when relevant
+- For fixed items, include changed files and tests added when relevant. Remediation source edits require separate implementation authority; status updates alone do not grant it.
 - Prefer updating structured fields over adding freeform prose outside the schema
 
 ## Review quality bar

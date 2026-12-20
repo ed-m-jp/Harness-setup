@@ -1,6 +1,6 @@
 ---
 name: big-o-audit
-description: Codebase audit for asymptotic speed and memory issues. Use when asked to review a repo for Big O hot spots, repeated scans, N+1 patterns, unnecessary allocation or copying, full-table scans, or to produce a prioritized complexity report validated by a sub-agent.
+description: Codebase audit for asymptotic speed and memory issues. Use when asked to review a repo for Big O hot spots, repeated scans, N+1 patterns, unnecessary allocation or copying, full-table scans, or to produce a prioritized complexity report with evidence-backed challenge.
 ---
 
 # Big O Audit
@@ -11,7 +11,9 @@ Find real asymptotic problems, not micro-optimizations. Prefer simple fixes that
 
 ## Audit Workflow
 
-1. Map hot paths before ranking issues:
+Resolve the requested scope and workload from available evidence. Audit read-only; do not implement fixes. Map hot paths before ranking issues:
+
+1. Inspect relevant paths:
    - user-facing request handlers
    - import and export pipelines
    - background jobs and queue consumers
@@ -35,15 +37,13 @@ Find real asymptotic problems, not micro-optimizations. Prefer simple fixes that
 4. Ignore constant-factor noise unless it is on a hot path and causes measurable memory pressure. Do not report style preferences as Big O findings.
 5. Validate every finding against direct code evidence. Cite the file, function, and lines or code shape that prove the growth pattern.
 6. Challenge the findings before finalizing:
-   - Act as a skeptical secondary reviewer.
-   - Look for missed issues, false positives, and better complexity estimates.
-   - Remove findings that cannot be defended with direct evidence.
-   - Keep findings that survive the challenge or whose risk is clearly explained.
+   - For broad or consequential audits, use the existing `pr-reviewer-bigo` agent for an independent scoped challenge when available and justified by global delegation policy. Provide the scope and workload; ask it to find missed issues and challenge evidence and estimates. For small audits, challenge directly; label the validation method accurately.
+   - Reconcile against the actual code, removing duplicates and unsupported findings. Report unavailable independent validation rather than claiming it occurred.
 
 ## Complexity Rules
 
 - Distinguish input dimensions when needed. Use names such as `n = rows`, `m = users`, `p = pages`, or `k = related records per item` instead of collapsing everything into `n`.
-- Include memory complexity when allocation, materialization, caching, buffering, or copying is central to the issue.
+- Include memory complexity when allocation, materialization, caching, buffering, or copying is central to the issue. Check actual bounds and workload assumptions before rating severity. Separate static complexity and I/O estimates from measured latency or memory; if measurements are authorized, report workload, baseline and observed variability.
 - For database, API, filesystem, and parser fan-out, describe both algorithmic complexity and round-trip or I/O count, for example: `O(n)` queries from an n+1 pattern.
 - Do not claim an asymptotic improvement when the proposed fix only changes constants. Mention constant-factor opportunities only in a brief note if the user asked for general performance feedback.
 - Prefer small fixes: pre-index with a map/set, batch requests, push filtering into the database, stream instead of materialize, reuse parsed forms, avoid duplicate sorts, or bound caches.
@@ -69,9 +69,4 @@ If there are no valid findings, say so explicitly and list the main areas checke
 
 ## Delivery
 
-Push the final report into an Artifact — do not leave it in terminal output or a local md file only.
-
-1. Load the `artifact-design` skill before writing the page.
-2. Write the report as an HTML file (findings table + `Evidence:` notes), then publish it with the `Artifact` tool.
-3. Give the user the artifact URL as the deliverable. Keep a local md copy only if the user asks for one.
-4. On a re-run of the same audit, republish to the same artifact URL instead of creating a new one.
+Prefer the existing Artifact report when the publishing tool and any required design skill are available and publication is authorized. Reuse the same artifact for reruns when supported. Otherwise return the complete Markdown report directly; explain any requested artifact delivery limitation. Never block a completed audit or invent an artifact URL because optional tooling is absent. Write local files only when authorized.
