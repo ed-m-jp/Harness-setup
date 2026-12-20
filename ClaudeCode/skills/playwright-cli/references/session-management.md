@@ -1,6 +1,6 @@
 # Browser Session Management
 
-Run multiple isolated browser sessions concurrently with state persistence.
+Named sessions isolate browser state, not shared backend data or workspace artifacts. For QA use unique run/batch/engine names, explicit -s on each browser command, headed execution, sequential batches, in-memory profiles and scoped close. Reuse only within a compatible owned batch; no attach/profile persistence or broad cleanup for QA. The examples below also cover general browser automation; privileged lifecycle/profile operations require separate authorization and verified ownership.
 
 ## Named Browser Sessions
 
@@ -15,7 +15,7 @@ playwright-cli -s=auth fill e1 "user@example.com"
 playwright-cli -s=public snapshot
 ```
 
-When `-s` is omitted, commands use the `default` session.
+When `-s` is omitted, commands use the configured default session (normally `default`). QA always uses an explicit name.
 
 Set a default session name via environment variable:
 
@@ -34,13 +34,13 @@ playwright-cli list
 playwright-cli close
 playwright-cli -s=mysession close
 
-# Stop all sessions
+# Stop all sessions (general maintenance only; never in QA)
 playwright-cli close-all
 
-# Forcefully kill all daemon processes (stale/zombie processes)
+# Forcefully kill daemon processes (maintenance only with explicit authority; never in QA)
 playwright-cli kill-all
 
-# Delete a session's user data / profile directory
+# Delete user data/profile (explicit authorization and verified ownership; never in QA)
 playwright-cli delete-data
 playwright-cli -s=mysession delete-data
 ```

@@ -16,7 +16,4 @@ its presence as a failure. Continue the flow as if it weren't there.
 
 ## Account creation
 
-When a flow requires creating a new account, first ask whether there's a
-specific email to use. If none is provided (or the run is non-interactive),
-generate a throwaway address on a real domain (e.g. someone+test@gmail.com)
-rather than an obviously fake one — the signup form validates the domain.
+Only if account creation is explicitly authorized, use the approved test email or an approved throwaway address on a real domain. If missing or unauthorized, return the blocker; non-interactive execution is not permission.
