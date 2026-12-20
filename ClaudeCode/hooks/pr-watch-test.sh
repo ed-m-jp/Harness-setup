@@ -29,7 +29,7 @@ fx() { jq -n --argjson s "$1" --arg b "$BRANCH" --arg sha "$SHA" --arg url "$URL
     headRefOid:$h,headRepository:{nameWithOwner:($s.headRepo // "acme/widgets")},
     baseRefName:"master",mergeable:($s.mergeable // "MERGEABLE"),reviewDecision:($s.reviewDecision // null),
     commits:{nodes:[{commit:{oid:$h,statusCheckRollup:(if $s.nullCI then null else
-      {state:"SUCCESS",contexts:page($s.checks // [])} end)}}]},
+      {state:($s.rollupState // "SUCCESS"),contexts:page($s.checks // [])} end)}}]},
     latestReviews:page($s.latest // []),reviews:page([]),comments:page([]),
     reviewThreads:page([($s.threads // [])[]|.comments=page(.comments.nodes)])
   }}}} |
@@ -111,7 +111,7 @@ expect "sends once CI finished, both failures in one round" has "2 failing check
 expect "polled until CI finished" test "$CALLS" -ge 3
 
 run_case comment-goes-now 0 '[]' -- "{\"checks\": [$RUNNING], \"threads\": [$HUMAN, $BOT, $RESOLVED, $MINE]}"
-expect "comments go out without waiting for CI" test "$SECS" -le 2
+expect "comments go out without waiting for CI" test "$CALLS" = 2
 expect "human + bot comment, not resolved or own" has "2 new comment(s), 0 failing check(s)"
 expect "human marked HUMAN" has "[thread, HUMAN] reviewer-bob"
 expect "bot marked bot" has "[thread, bot] coderabbitai"
@@ -214,6 +214,13 @@ expect "closed state removed" test ! -d "$D"
 
 run_case recovery 0 '[]' -- "{\"threads\":[$HUMAN]}"
 expect "round persisted for recovery" pending_has C1
+input=$(jq -nc --arg cmd "gh pr create --draft" --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:$cmd},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"duplicate",cwd:$cwd}')
+OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
+expect "automatic arm does not replay pending feedback" test "$CODE" = 0 -a -z "$OUT"
+expect "automatic arm preserves round" round_is 1
+expect "stop retains pending round" state_cmd stop "$URL"
+expect "stopped round is recoverable" pending_has C1
+expect "explicit rearm clears stopped marker" state_cmd rearm "$URL"
 expect "wrong acknowledgement rejected" bash -c 'PR_WATCH_STATE_ROOT="$1" bash "$2" ack "$3" 2 >/dev/null 2>&1; [[ $? != 0 ]]' _ "$CASE/state" "$HOOK" "$URL"
 input=$(jq -nc --arg cmd "bash $HOOK rearm $URL" --arg cwd "$REPO" '{tool_input:{command:$cmd},hook_event_name:"PostToolUse",session_id:"recovery",cwd:$cwd}')
 OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
@@ -222,6 +229,54 @@ expect "replay consumes no additional round" round_is 1
 expect "acknowledge recovered round" ack_round 1
 expect "recovered event now acknowledged" seen_has C1
 expect "pending cleared only on ack" jq -e '.pending==null' "$D/state.json"
+
+
+# Acknowledgement re-arms against current feedback, never repeats acknowledged IDs.
+SECOND=$(thread T5 C5 reviewer-new User)
+fx "{\"threads\":[$HUMAN,$SECOND]}" >"$CASE/fx0.json"
+input=$(jq -nc --arg cmd "bash $HOOK ack $URL 1" --arg cwd "$REPO" '{tool_input:{command:$cmd},hook_event_name:"PostToolUse",session_id:"recovery",cwd:$cwd}')
+OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
+expect "ack hook re-arms for new feedback" has "round 2/6"
+expect "next round contains new item" pending_has C5
+expect "previously acknowledged item not repeated" jq -e '[.pending.items[].id]==["C5"]' "$D/state.json"
+expect "next round can be acknowledged" ack_round 2
+
+run_case aggregate-pending 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\":[$(approved a),$(approved b)],\"checks\":[$PASSING],\"rollupState\":\"PENDING\"}"
+expect "pending aggregate cannot be reported green" lacks "approvals and green CI"
+expect "reports aggregate uncertainty" has "CI is not confirmed green"
+
+run_case changes-requested 0 '[]' PR_WATCH_QUIET=1 -- "{\"latest\":[$(approved a),$(approved b),$(approved c | jq '.state="CHANGES_REQUESTED"')],\"checks\":[$PASSING]}"
+expect "latest human change request prevents readiness" lacks "approvals and green CI"
+
+# Two real hook processes against the same temporary PR state. No real GitHub.
+CMD="ls -la" run_case overlapping 0 '[]' -- '{}'
+input_a=$(jq -nc --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:"gh pr create --draft"},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"owner",cwd:$cwd}')
+input_b=$(jq -nc --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:"gh pr create --draft"},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"other",cwd:$cwd}')
+PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=30 PR_WATCH_MAX_ARM=40 bash "$HOOK" <<<"$input_a" >"$CASE/owner.log" 2>&1 &
+owner_pid=$!
+token=""
+for (( attempt=0; attempt<100; attempt++ )); do
+  token=$(jq -r '.watch.token // ""' "$D/state.json" 2>/dev/null || true)
+  [[ -n "$token" ]] && break
+  sleep 0.05
+done
+expect "owner acquired watch identity" test -n "$token"
+OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input_b" 2>&1); CODE=$?
+expect "second automatic arm exits quietly" test "$CODE" = 0 -a -z "$OUT"
+expect "second arm cannot replace owner" jq -e --arg token "$token" '.watch.token==$token and .session=="owner"' "$D/state.json"
+expect "unrelated session end succeeds" state_cmd kill-session other
+expect "unrelated session cannot cancel owner" jq -e --arg token "$token" '.watch.token==$token' "$D/state.json"
+expect "own session end succeeds" state_cmd kill-session owner
+wait "$owner_pid"; CODE=$?
+expect "cancelled owner exits without wake" test "$CODE" = 0
+expect "session end clears only ownership" jq -e '.watch==null and .round==0 and .pending==null' "$D/state.json"
+
+# A stale process identity must not prevent recovery or signal that PID.
+state_cmd start "$URL" >/dev/null
+jq --arg pid "$" --arg boot "$(cat /proc/sys/kernel/random/boot_id)" '.watch={pid:$pid,start:"0",boot:$boot,token:"stale"}' "$D/state.json" >"$CASE/stale.json" && mv "$CASE/stale.json" "$D/state.json"
+OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input_b" 2>&1); CODE=$?
+expect "stale PID identity permits recovery" has "nothing new"
+expect "stale watch is cleared safely" jq -e '.watch==null' "$D/state.json"
 
 echo
 if (( FAIL == 0 )); then echo "$PASS passed, 0 failed"; else echo "$PASS passed, $FAIL failed  (temp files kept: $ROOT)"; fi
