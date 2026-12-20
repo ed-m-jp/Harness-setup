@@ -39,6 +39,9 @@ atomic_json() {
   rm -f -- "$tmp"; return 1
 }
 save_state() { atomic_json "$DIR/state.json" "$STATE"; }
+update_state() {
+  STATE=$(jq -ce "$@" <<<"$STATE") && save_state
+}
 empty_state() {
   jq -nc --arg url "$URL" '{version:1,url:$url,round:0,seen:[],pending:null,stopped:false,watch:null,cwd:"",session:""}'
 }
@@ -56,29 +59,30 @@ valid_state() {
       ($p.head_sha|type=="string" and test("^[a-f0-9]{40}$")) and
       ($p.items|type=="array" and length>0 and all(.[];type=="object" and (.id|type=="string")))))' >/dev/null <<<"$STATE"
 }
-load_state() { # called under lock; allow new state only for start/new PR
-  local allow_new=${1:-0} r s stopped=false oldpid
+read_legacy_state() {
+  local r stopped=false oldpid
+  oldpid=$(cat "$DIR/pid" 2>/dev/null || true)
+  if [[ "$oldpid" =~ ^[1-9][0-9]*$ && -d "/proc/$oldpid" ]]; then
+    echo "Stop the old watcher before migrating $URL" >&2; return 1
+  fi
+  r=$(cat "$DIR/round") || return 1
+  [[ "$r" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
+  [[ -f "$DIR/stopped" ]] && stopped=true
+  empty_state | jq -ce --argjson r "$r" --slurpfile seen "$DIR/seen.json" --argjson stopped "$stopped" \
+    '.round=$r|.seen=$seen[0]|.stopped=$stopped'
+}
+load_state() { # under lock; existing state is read-only
   [[ ! -L "$DIR" && ! -L "$DIR/state.json" ]] || return 1
   if [[ -f "$DIR/state.json" ]]; then
-    STATE=$(cat "$DIR/state.json") || return 1
-  elif [[ -f "$DIR/round" && -f "$DIR/seen.json" ]]; then
-    oldpid=$(cat "$DIR/pid" 2>/dev/null || true)
-    if [[ "$oldpid" =~ ^[1-9][0-9]*$ && -d "/proc/$oldpid" ]]; then
-      echo "Stop the old watcher before migrating $URL" >&2; return 1
-    fi
-    r=$(cat "$DIR/round"); s=$(cat "$DIR/seen.json")
-    [[ "$r" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
-    [[ -f "$DIR/stopped" ]] && stopped=true
-    STATE=$(empty_state | jq --argjson r "$r" --argjson s "$s" --argjson stopped "$stopped" '.round=$r|.seen=$s|.stopped=$stopped') || return 1
-    valid_state && save_state || return 1
-  elif [[ "$allow_new" == 1 ]]; then
-    [[ ! -e "$DIR/round" && ! -e "$DIR/seen.json" ]] || return 1
-    mkdir -p "$DIR" || return 1
-    STATE=$(empty_state) && save_state || return 1
-  else
-    return 1
+    STATE=$(cat "$DIR/state.json") && valid_state
+    return
   fi
-  valid_state
+  if [[ -f "$DIR/round" && -f "$DIR/seen.json" ]]; then
+    STATE=$(read_legacy_state) || return 1
+  elif [[ "${1:-0}" == 1 && ! -e "$DIR/round" && ! -e "$DIR/seen.json" ]]; then
+    mkdir -p "$DIR" && STATE=$(empty_state) || return 1
+  else return 1; fi
+  valid_state && save_state
 }
 proc_start() {
   local pid=$1 line rest
@@ -90,23 +94,27 @@ proc_start() {
   [[ "${fields[0]:-}" != Z && -n "${fields[19]:-}" ]] || return 1
   printf '%s\n' "${fields[19]}"
 }
-watch_alive() {
-  local pid start boot actual
-  IFS=$'\t' read -r pid start boot < <(jq -r '.watch | if .==null then ["","",""] else [.pid,.start,.boot] end|@tsv' <<<"$STATE")
-  [[ -n "$pid" && -n "$start" && "$boot" == "$(cat /proc/sys/kernel/random/boot_id)" ]] || return 1
-  actual=$(proc_start "$pid") && [[ "$actual" == "$start" ]]
+# Polling ownership is a process identity; remediation ownership is a durable claim.
+# Read the ownership fields together instead of repeatedly decoding state.
+watch_identity() {
+  local identity
+  identity=$(jq -er '.watch as $w | select($w!=null) |
+    [$w.token,$w.pid,$w.start,$w.boot,.session,(.generation // ""),(.stopped|tostring)]|@tsv' <<<"$STATE") || return 1
+  IFS=$'\t' read -r watch_token watch_pid watch_start watch_boot watch_session watch_generation watch_stopped <<<"$identity"
 }
-owns_watch() { [[ "$(jq -r '.watch.token // ""' <<<"$STATE")" == "$TOKEN" ]]; }
+owns_watch() { watch_identity && [[ "$watch_token" == "$TOKEN" ]]; }
 session_dir() { printf '%s/.sessions/%s' "$STATE_ROOT" "$(printf '%s' "$1" | sha256sum | cut -d ' ' -f1)"; }
 session_generation() { cat "$(session_dir "$1")/generation" 2>/dev/null; }
 session_active() {
   [[ "$2" =~ ^[a-f0-9-]{36}$ && "$(session_generation "$1")" == "$2" ]]
 }
-state_session_active() {
-  session_active "$(jq -r '.session' <<<"$STATE")" "$(jq -r '.generation // ""' <<<"$STATE")"
+active_watch() {
+  owns_watch && [[ "$watch_stopped" == false ]] && session_active "$watch_session" "$watch_generation"
 }
-active_watch() { owns_watch && state_session_active && [[ "$(jq -r '.stopped' <<<"$STATE")" == false ]]; }
-live_watch() { watch_alive && state_session_active; }
+live_watch() {
+  watch_identity && [[ "$watch_stopped" == false && "$watch_boot" == "$(cat /proc/sys/kernel/random/boot_id)" ]] &&
+    session_active "$watch_session" "$watch_generation" && [[ "$(proc_start "$watch_pid")" == "$watch_start" ]]
+}
 
 # Rotate the execution lifecycle at launch/resume, not on compaction.
 # Record each relevant tool's original generation synchronously; consume once on post.
@@ -135,19 +143,20 @@ event_generation() {
 }
 claim_matches() {
   [[ "$1" =~ ^[1-9][0-9]*$ && "$2" =~ ^[a-f0-9-]{36}$ ]] || return 1
-  jq -e --arg round "$1" --arg claim "$2" '
-    (.pending.round|tostring)==$round and .pending.claim.token==$claim
-    and .stopped==false' >/dev/null <<<"$STATE" || return 1
-  session_active "$(jq -r '.pending.claim.session' <<<"$STATE")" "$(jq -r '.pending.claim.generation // ""' <<<"$STATE")"
+  local owner sid gen
+  owner=$(jq -er --arg round "$1" --arg claim "$2" '
+    select((.pending.round|tostring)==$round and .pending.claim.token==$claim and .stopped==false)
+    | [.pending.claim.session,(.pending.claim.generation // "")]|@tsv' <<<"$STATE") || return 1
+  IFS=$'\t' read -r sid gen <<<"$owner"
+  session_active "$sid" "$gen"
 }
 issue_ticket() { # caller holds lock; output is consumed only by the matching PostToolUse
   local ticket
   ticket=$(cat /proc/sys/kernel/random/uuid) || return 1
-  STATE=$(jq --arg t "$ticket" --arg mode "$1" '.arm_ticket={token:$t,mode:$mode}' <<<"$STATE") &&
-    save_state || return 1
+  update_state --arg t "$ticket" --arg mode "$1" "$2 | .arm_ticket={token:\$t,mode:\$mode}" || return 1
   printf 'PR_WATCH_ARM %s\n' "$ticket"
 }
-clear_watch() { STATE=$(jq '.watch=null' <<<"$STATE") && save_state; }
+clear_watch() { update_state '.watch=null'; }
 finish_watch() {
   if lock_state; then
     if [[ -f "$DIR/state.json" ]] && load_state && owns_watch; then clear_watch || true; fi
@@ -197,8 +206,8 @@ page_request() {
     timeout 8s gh api --hostname github.com graphql -f id="$id" -f cursor="$cursor" -f query="$query"
   fi
 }
-complete_connection() { # operates on SNAPSHOT and PAGE_BUDGET in the current shell
-  local path=$1 typ=$2 id=$3 field=$4 fields=$5 conn cursor reply next
+complete_connection() {
+  local path=$1 typ=$2 id=$3 field=$4 fields=$5 conn cursor reply
   conn=$(jq -ce --argjson path "$path" 'getpath($path)' <<<"$SNAPSHOT") || return 1
   [[ "$(jq -r '.pageInfo.hasPreviousPage' <<<"$conn")" == false ]] || return 1
   while [[ "$(jq -r '.pageInfo.hasNextPage' <<<"$conn")" == true ]]; do
@@ -207,57 +216,52 @@ complete_connection() { # operates on SNAPSHOT and PAGE_BUDGET in the current sh
     cursor=$(jq -er '.pageInfo.endCursor|select(type=="string" and length>0)' <<<"$conn") || return 1
     [[ -n "$id" && "$id" != null ]] || return 1
     reply=$(page_request "$typ" "$id" "$field" "$fields" "$cursor") || return 1
-    next=$(jq -ce --arg id "$id" --arg f "$field" --arg cursor "$cursor" '
+    conn=$(jq -ce --arg id "$id" --arg f "$field" --arg cursor "$cursor" --argjson conn "$conn" '
       select(((.errors // [])|length)==0 and .data.node.id==$id)
       | .data.node[$f]
       | select((.nodes|type=="array" and length>0 and all(.[];type=="object"))
-          and (.pageInfo.hasPreviousPage|type=="boolean")
-          and (.pageInfo.hasNextPage|type=="boolean")
+          and (.pageInfo.hasPreviousPage|type=="boolean") and (.pageInfo.hasNextPage|type=="boolean")
           and (.pageInfo.endCursor|type=="string" and length>0 and .!=$cursor))
-      ' <<<"$reply") || return 1
-    # Never silently deduplicate overlapping pages: the snapshot may be changing.
-    conn=$(jq -ce --argjson next "$next" '
-      .nodes += $next.nodes | .pageInfo=$next.pageInfo | .pageInfo.hasPreviousPage=false
+      | . as $next | $conn | .nodes += $next.nodes | .pageInfo=$next.pageInfo | .pageInfo.hasPreviousPage=false
       | select(([.nodes[]|(.id // .databaseId // .context // .author.login)]|length)==
                ([.nodes[]|(.id // .databaseId // .context // .author.login)]|unique|length))
-      ' <<<"$conn") || return 1
-    SNAPSHOT=$(jq -c --argjson path "$path" --argjson conn "$conn" 'setpath($path;$conn)' <<<"$SNAPSHOT") || return 1
+    ' <<<"$reply") || return 1
   done
   [[ "$(jq -r '.pageInfo.hasNextPage' <<<"$conn")" == false ]] || return 1
+  SNAPSHOT=$(jq -c --argjson path "$path" --argjson conn "$conn" 'setpath($path;$conn)' <<<"$SNAPSHOT")
+}
+# Discover only overflowing connections. Re-run after appending pages so newly
+# returned review threads can contribute their own incomplete comments.
+overflow_connection() {
+  jq -c '
+    def incomplete: .pageInfo.hasNextPage==true or .pageInfo.hasPreviousPage==true;
+    ["data","repository","pullRequest"] as $p | getpath($p) as $pr |
+    [
+      (["latestReviews","reviews","comments","reviewThreads"][] as $f |
+        select($pr[$f]|incomplete) | {path:($p+[$f]),type:"PullRequest",id:$pr.id,field:$f,label:$f}),
+      (($pr.reviewThreads.nodes // [])|to_entries[]|select(.value.comments|incomplete) |
+        {path:($p+["reviewThreads","nodes",.key,"comments"]),type:"PullRequestReviewThread",id:.value.id,field:"comments",label:("thread "+.value.id+" comments")}),
+      ($pr.commits.nodes[0].commit.statusCheckRollup | select(.contexts|incomplete) |
+        {path:($p+["commits","nodes",0,"commit","statusCheckRollup","contexts"]),type:"StatusCheckRollup",id,field:"contexts",label:"CI contexts"})
+    ] | first // null' <<<"$SNAPSHOT"
 }
 fetch() {
-  local SNAPSHOT PAGE_BUDGET=12 pr id field fields path rollup count i tid
+  local SNAPSHOT PAGE_BUDGET=12 connection path typ id field fields label
   SNAPSHOT=$(fetch_raw) || return 1
-  # No extra requests on normal polls. Existing validation handles other malformed data.
-  if ! jq -e '[..|objects|select(.hasNextPage==true or .hasPreviousPage==true)]|length>0' >/dev/null <<<"$SNAPSHOT"; then
-    printf '%s\n' "$SNAPSHOT"; return
-  fi
-  pr='["data","repository","pullRequest"]'
-  id=$(jq -r '.data.repository.pullRequest.id // ""' <<<"$SNAPSHOT")
-  for field in latestReviews reviews comments reviewThreads; do
+  connection=$(overflow_connection) || return 1
+  [[ "$connection" != null ]] || { printf '%s\n' "$SNAPSHOT"; return; }
+  while [[ "$connection" != null ]]; do
+    path=$(jq -c '.path' <<<"$connection") || return 1
+    IFS=$'\t' read -r typ id field label < <(jq -r '[.type,(.id // "null"),.field,.label]|@tsv' <<<"$connection")
     case "$field" in
-      latestReviews) fields=$REVIEW_FIELDS ;;
-      reviews) fields="state $COMMENT_FIELDS" ;;
-      comments) fields=$COMMENT_FIELDS ;;
-      reviewThreads) fields=$THREAD_FIELDS ;;
+      latestReviews) fields=$REVIEW_FIELDS ;; reviews) fields="state $COMMENT_FIELDS" ;;
+      comments) fields=$COMMENT_FIELDS ;; reviewThreads) fields=$THREAD_FIELDS ;; contexts) fields=$CHECK_FIELDS ;;
+      *) return 1 ;;
     esac
-    path=$(jq -nc --argjson p "$pr" --arg f "$field" '$p+[$f]')
-    complete_connection "$path" PullRequest "$id" "$field" "$fields" || {
-      echo "pagination incomplete: $field" >&2; return 1; }
+    complete_connection "$path" "$typ" "$id" "$field" "$fields" || { echo "pagination incomplete: $label" >&2; return 1; }
+    connection=$(overflow_connection) || return 1
   done
-  count=$(jq -r '.data.repository.pullRequest.reviewThreads.nodes|to_entries[]|select(.value.comments.pageInfo.hasNextPage==true or .value.comments.pageInfo.hasPreviousPage==true)|.key' <<<"$SNAPSHOT") || return 1
-  for i in $count; do
-    tid=$(jq -r --argjson i "$i" '.data.repository.pullRequest.reviewThreads.nodes[$i].id' <<<"$SNAPSHOT")
-    path=$(jq -nc --argjson p "$pr" --argjson i "$i" '$p+["reviewThreads","nodes",$i,"comments"]')
-    complete_connection "$path" PullRequestReviewThread "$tid" comments "$COMMENT_FIELDS" || {
-      echo "pagination incomplete: thread $tid comments" >&2; return 1; }
-  done
-  rollup=$(jq -r '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.id // ""' <<<"$SNAPSHOT")
-  if [[ "$(jq '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup != null' <<<"$SNAPSHOT")" == true ]]; then
-    path=$(jq -nc --argjson p "$pr" '$p+["commits","nodes",0,"commit","statusCheckRollup","contexts"]')
-    complete_connection "$path" StatusCheckRollup "$rollup" contexts "$CHECK_FIELDS" || {
-      echo "pagination incomplete: CI contexts" >&2; return 1; }
-  fi
+  id=$(jq -r '.data.repository.pullRequest.id' <<<"$SNAPSHOT")
   # A paginated read is not transactional. Recheck PR identity and head.
   if [[ -z "${PR_WATCH_FIXTURES:-}" ]]; then
     local latest
@@ -350,20 +354,21 @@ snapshot_summary() {
         | {kind: "conflict", id: "conflict:\($pr.commits.nodes[0].commit.oid)", base: $pr.baseRefName}
         | select(.id | IN($s[]) | not) ];
     {approvals:approvals,pending:pending_checks,failing:(failed_checks|length),
-     green:green,clear_review:no_changes_requested,items:unseen_items}'
+     green:green,clear_review:no_changes_requested,items:unseen_items,
+     head:.data.repository.pullRequest.headRefOid,mergeable:.data.repository.pullRequest.mergeable}'
 }
 
 
 checkout_matches() {
-  local data=$1 wd branch head repo sha remote urls actual
+  local data=$1 wd branch head repo sha remote urls actual expected base
   wd=$(jq -r '.cwd' <<<"$STATE")
+  IFS=$'\t' read -r head expected repo base < <(jq -r '.data.repository.pullRequest|[.headRefName,.headRefOid,.headRepository.nameWithOwner,.baseRefName]|@tsv' <<<"$data")
   branch=$(git -C "$wd" branch --show-current 2>/dev/null) || { echo "checkout unavailable"; return 1; }
-  head=$(jq -r '.data.repository.pullRequest.headRefName' <<<"$data")
   if [[ "$branch" != "$head" ]]; then
     echo "its branch $head isn't checked out in $wd (it's on $branch)"; return 1
   fi
   sha=$(git -C "$wd" rev-parse HEAD 2>/dev/null) || { echo "local HEAD unavailable"; return 1; }
-  [[ "$sha" == "$(jq -r '.data.repository.pullRequest.headRefOid' <<<"$data")" ]] || {
+  [[ "$sha" == "$expected" ]] || {
     echo "local HEAD differs from the observed PR head"; return 1; }
   remote=$(git -C "$wd" config --get "branch.$branch.pushRemote" 2>/dev/null ||
            git -C "$wd" config --get remote.pushDefault 2>/dev/null ||
@@ -375,27 +380,23 @@ checkout_matches() {
   else
     echo "push repository is ambiguous or not github.com"; return 1
   fi
-  repo=$(jq -r '.data.repository.pullRequest.headRepository.nameWithOwner' <<<"$data")
   [[ "${actual,,}" == "${repo,,}" ]] || { echo "push repository differs from PR head repository"; return 1; }
-  git check-ref-format "refs/heads/$head" >/dev/null && git check-ref-format "refs/heads/$(jq -r '.data.repository.pullRequest.baseRefName' <<<"$data")" >/dev/null || { echo "invalid destination ref"; return 1; }
+  git check-ref-format "refs/heads/$head" >/dev/null && git check-ref-format "refs/heads/$base" >/dev/null || { echo "invalid destination ref"; return 1; }
   # Explicit push refspec avoids push.default, branch.merge and remote.*.push ambiguity.
   [[ "$remote" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "ambiguous push remote name"; return 1; }
-  PUSH_REMOTE=$remote; HEAD_REF=$head; HEAD_REPO=$repo; BASE_REF=$(jq -r '.data.repository.pullRequest.baseRefName' <<<"$data")
+  PUSH_REMOTE=$remote; HEAD_REF=$head; HEAD_REPO=$repo; BASE_REF=$base
 }
-persist_round() {
-  local round
-  round=$(( $(jq -r '.round' <<<"$STATE") + 1 ))
-  STATE=$(jq --argjson items "$1" --arg sha "$2" --argjson round "$round" \
-    '.round=$round | .pending={round:$round,head_sha:$sha,items:$items}' <<<"$STATE") || return 1
-  save_state
-}
-render_pending() { # under lock; EXIT releases only our ownership
+render_pending() { # under lock; claim and round are persisted together
   local round items_file ncom nchk ncon sha items claim
-  # Claim is durable and independent of the polling PID; never reuse a claim.
-  [[ "$(jq '.pending.claim == null' <<<"$STATE")" == true ]] || exit 0
   active_watch || exit 0
   claim=$(cat /proc/sys/kernel/random/uuid) || exit 1
-  STATE=$(jq --arg claim "$claim" '.pending.claim={token:$claim,session:.session,generation:.generation}' <<<"$STATE") && save_state || exit 1
+  update_state --arg claim "$claim" --arg sha "$2" --argjson items "${3:-null}" '
+    select(.pending.claim==null) |
+    if $items!=null then
+      .round+=1 | .pending={round:.round,head_sha:$sha,items:$items}
+    else select(.pending!=null) end |
+    .pending.claim={token:$claim,session:.session,generation:.generation}
+  ' || { echo "PR review watch: cannot persist feedback claim; no acknowledgement recorded." >&2; exit 2; }
   active_watch || exit 0
   round=$(jq -r '.pending.round' <<<"$STATE")
   items=$(jq -c '.pending.items' <<<"$STATE")
@@ -403,9 +404,7 @@ render_pending() { # under lock; EXIT releases only our ownership
   items_file="$DIR/round-$round.json"
   atomic_json "$items_file" "$items" || {
     echo "PR review watch: round $round retained but cannot write item file; do not remediate, rearm after recovery." >&2; exit 2; }
-  ncom=$(jq '[.[] | select(.kind != "check" and .kind != "conflict")] | length' <<<"$items")
-  nchk=$(jq '[.[] | select(.kind == "check")] | length' <<<"$items")
-  ncon=$(jq '[.[] | select(.kind == "conflict")] | length' <<<"$items")
+  read -r ncom nchk ncon < <(jq -r '[([.[]|select(.kind!="check" and .kind!="conflict")]|length),([.[]|select(.kind=="check")]|length),([.[]|select(.kind=="conflict")]|length)]|@tsv' <<<"$items")
   active_watch || exit 0
   {
     echo "PR review watch: round $round/$MAX_ROUNDS on $URL ($1 approval(s)). $ncom new comment(s), $nchk failing check(s), $ncon merge conflict(s); full text in $items_file"
@@ -439,17 +438,14 @@ deliver() {
   if ! checkout_matches "$1" >&2; then
     unlock_state; echo "PR review watch: $URL checkout validation failed. Don't fix anything or switch branches; feedback remains unacknowledged." >&2; exit 2
   fi
-  if [[ $# == 4 ]]; then
-    persist_round "$4" "$3" || { unlock_state; echo "PR review watch: cannot persist feedback; no acknowledgement recorded." >&2; exit 2; }
-  fi
-  render_pending "$2" "$3"
+  render_pending "$2" "$3" "${4:-null}"
 }
 lock_active() {
   lock_state || exit 1
   if ! load_state || ! active_watch; then unlock_state; exit 0; fi
 }
 watch_loop() {
-  local armed quiet_from now data state summary appr pend fail head new ncom green clear_review fail_since="" ready=0 issue=""
+  local armed quiet_from now data state summary appr pend fail head new ncom green clear_review mergeable fail_since="" ready=0 issue=""
   armed=$(date +%s); quiet_from=$armed
   trap finish_watch EXIT
   VIEWER=$(viewer 2>/dev/null) || { echo "PR review watch: cannot verify viewer identity; monitoring incomplete." >&2; exit 2; }
@@ -464,9 +460,8 @@ watch_loop() {
       if [[ "$state" != OPEN ]]; then remove_state || { unlock_state; exit 1; }; unlock_state; exit 0; fi
       summary=$(snapshot_summary <<<"$data") || {
         unlock_state; echo "PR review watch: cannot evaluate snapshot; retained state." >&2; exit 2; }
-      read -r appr pend fail green clear_review < <(jq -r '[.approvals,.pending,.failing,.green,.clear_review]|@tsv' <<<"$summary")
+      read -r appr pend fail green clear_review head mergeable < <(jq -r '[.approvals,.pending,.failing,.green,.clear_review,.head,.mergeable]|@tsv' <<<"$summary")
       new=$(jq -c '.items' <<<"$summary") || exit 1
-      head=$(jq -r '.data.repository.pullRequest.headRefOid' <<<"$data")
       issue=""
       if [[ "$(jq '.pending != null' <<<"$STATE")" == true ]]; then
         if [[ "$REPLAY" != 1 ]]; then unlock_state; exit 0; fi
@@ -474,10 +469,9 @@ watch_loop() {
       fi
       (( pend > 0 )) && quiet_from=$now
       if (( appr >= APPROVALS && pend == 0 && fail == 0 )) && [[ "$new" == "[]" ]] &&
-          [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" == MERGEABLE ]] &&
+          [[ "$mergeable" == MERGEABLE ]] &&
           [[ "$clear_review" == true && "$green" == true ]]; then
-        STATE=$(jq '.stopped=true|.watch=null' <<<"$STATE")
-        save_state || { unlock_state; exit 1; }
+        update_state '.stopped=true|.watch=null' || exit 1
         unlock_state
         echo "PR review watch: $URL has $appr current-head approvals and green CI, watcher stopped. Tell Edward; don't mark it ready or merge." >&2
         exit 2
@@ -537,9 +531,8 @@ arm() { # url session cwd mode: new/auto/replay
   TOKEN=$(cat /proc/sys/kernel/random/uuid) || { unlock_state; exit 1; }
   pid=$$; start=$(proc_start "$pid") || { unlock_state; exit 1; }
   boot=$(cat /proc/sys/kernel/random/boot_id) || { unlock_state; exit 1; }
-  STATE=$(jq --arg token "$TOKEN" --arg pid "$pid" --arg start "$start" --arg boot "$boot" --arg session "$2" --arg gen "$GENERATION" --arg cwd "$wd" \
-    '.watch={token:$token,pid:$pid,start:$start,boot:$boot}|.session=$session|.generation=$gen|.cwd=$cwd|.arm_ticket=null' <<<"$STATE") || { unlock_state; exit 1; }
-  save_state || { unlock_state; exit 1; }
+  update_state --arg token "$TOKEN" --arg pid "$pid" --arg start "$start" --arg boot "$boot" --arg session "$2" --arg gen "$GENERATION" --arg cwd "$wd" \
+    '.watch={token:$token,pid:$pid,start:$start,boot:$boot}|.session=$session|.generation=$gen|.cwd=$cwd|.arm_ticket=null' || exit 1
   unlock_state
   REPLAY=0; [[ "$mode" == replay ]] && REPLAY=1
   watch_loop
@@ -548,8 +541,7 @@ hook_mode() {
   local input cmd event session cwd url action target output ticket id kind
   local watcher_re='pr-watch\.sh[[:space:]]+(start|rearm|ack)[[:space:]]+(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)([[:space:]]|$)'
   input=$(cat)
-  event=$(jq -r '.hook_event_name // ""' <<<"$input")
-  session=$(jq -r '.session_id // ""' <<<"$input")
+  IFS=$'\t' read -r event session < <(jq -r '[.hook_event_name // "",.session_id // ""]|@tsv' <<<"$input")
   [[ -n "$session" ]] || exit 0
   case "$event" in
     SessionStart)
@@ -562,19 +554,17 @@ hook_mode() {
   elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then kind=push
   else exit 0; fi
   id=$(jq -r '.tool_use_id // ""' <<<"$input")
-  if [[ "$event" == PreToolUse ]]; then
-    event_generation record "$session" "$id" || {
-      echo "PR-watch: no active lifecycle; reload hooks or resume the session before monitoring." >&2; exit 1; }
-    exit 0
-  fi
-  [[ "$event" == PostToolUse || "$event" == PostToolUseFailure ]] || exit 0
-  GENERATION=$(event_generation consume "$session" "$id") || exit 0
-  cwd=$(jq -r '.cwd // "."' <<<"$input")
   case "$event" in
+    PreToolUse)
+      event_generation record "$session" "$id" || {
+        echo "PR-watch: no active lifecycle; reload hooks or resume the session before monitoring." >&2; exit 1; }
+      exit 0 ;;
     PostToolUse) output=$(jq -r '.tool_response | if type=="string" then . else (.stdout // "") end' <<<"$input") ;;
     PostToolUseFailure) output=$(jq -r '.error // "" | if type=="string" then . else "" end' <<<"$input") ;;
     *) exit 0 ;;
   esac
+  GENERATION=$(event_generation consume "$session" "$id") || exit 0
+  cwd=$(jq -r '.cwd // "."' <<<"$input")
   if [[ "$kind" == create ]]; then
     # A partial attachment failure may still create a PR; require a single returned URL.
     url=$(grep -oE 'https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*' <<<"$output" | sort -u)
@@ -599,10 +589,8 @@ hook_mode() {
     # A delayed hook must present the one-time ticket from the successful command.
     ticket=$(sed -nE 's/^PR_WATCH_ARM ([a-f0-9-]{36})$/\1/p' <<<"$output")
     [[ "$ticket" =~ ^[a-f0-9-]{36}$ ]] || exit 0
-    if [[ "$action" == rearm ]]; then arm "$target" "$session" "$cwd" replay "$ticket"
-    elif [[ "$action" == start ]]; then arm "$target" "$session" "$cwd" new "$ticket"
-    else arm "$target" "$session" "$cwd" auto "$ticket"
-    fi
+    case "$action" in rearm) kind=replay ;; start) kind=new ;; ack) kind=auto ;; esac
+    arm "$target" "$session" "$cwd" "$kind" "$ticket"
   elif [[ "$kind" == push ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     url=$(cd "$cwd" 2>/dev/null && GH_HOST=github.com timeout 25s gh pr view --json url,state --jq 'select(.state=="OPEN")|.url' 2>/dev/null) || exit 0
@@ -619,23 +607,19 @@ case "${1:-}" in
     load_state "$([[ "$action" == start ]] && echo 1 || echo 0)" || { unlock_state; echo "No usable watcher state; use start or recover it." >&2; exit 1; }
     case "$action" in
       start)
-        if live_watch; then
-          unlock_state; echo "Already watching $URL."; exit 0
-        fi
+        if live_watch; then unlock_state; echo "Already watching $URL."; exit 0; fi
         [[ "$(jq '.pending != null' <<<"$STATE")" == false ]] || { unlock_state; echo "Pending round: use explicit recovery, not start." >&2; exit 1; }
-        STATE=$(jq '.stopped=false' <<<"$STATE") || exit 1
-        issue_ticket new || { unlock_state; exit 1; }
+        issue_ticket new '.stopped=false' || exit 1
         echo "Watching $URL; existing round/feedback state preserved." ;;
       rearm)
         if [[ "$(jq '.pending != null' <<<"$STATE")" == true && "${3:-}" != --previous-handler-stopped ]]; then
           unlock_state; echo "Recovery refused: confirm previous handler and workers stopped, then explicitly rearm with --previous-handler-stopped." >&2; exit 1
         fi
         # The recovery flag is an operator confirmation, never inferred from a PID or age.
-        STATE=$(jq '.stopped=false|.watch=null|if .pending!=null then .pending.claim=null else . end' <<<"$STATE") || exit 1
-        issue_ticket replay || { unlock_state; exit 1; }
+        issue_ticket replay '.stopped=false|.watch=null|if .pending!=null then .pending.claim=null else . end' || exit 1
         echo "Re-arming $URL at round $(jq -r '.round' <<<"$STATE")/$MAX_ROUNDS." ;;
       stop)
-        STATE=$(jq '.stopped=true|.watch=null|.arm_ticket=null' <<<"$STATE") && save_state || { unlock_state; exit 1; }
+        update_state '.stopped=true|.watch=null|.arm_ticket=null' || exit 1
         echo "Stopped $URL; pending feedback retained. Any active handler must stop before recovery." ;;
       claim)
         claim_matches "${3:-}" "${4:-}" || { unlock_state; echo "Invalid, stale or cancelled execution claim." >&2; exit 1; }
@@ -643,8 +627,7 @@ case "${1:-}" in
       ack)
         round=${3:-}
         claim_matches "$round" "${4:-}" || { unlock_state; echo "No matching current execution claim to acknowledge." >&2; exit 1; }
-        STATE=$(jq '.seen=(.seen+[.pending.items[].id]|unique)|.pending=null|.watch=null' <<<"$STATE") || exit 1
-        issue_ticket auto || { unlock_state; exit 1; }
+        issue_ticket auto '.seen=(.seen+[.pending.items[].id]|unique)|.pending=null|.watch=null' || exit 1
         echo "Acknowledged round $round on $URL." ;;
     esac
     unlock_state ;;

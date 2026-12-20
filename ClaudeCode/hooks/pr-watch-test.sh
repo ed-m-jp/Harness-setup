@@ -420,6 +420,7 @@ jq -n --argjson t "$HUMAN" --argjson b "$BOT" --argjson ck "$FAILING" '
   ]' >"$page_file"
 run_case paginated-threads 0 '[]' "PR_WATCH_PAGE_FIXTURE=$page_file" -- '{"overflow":"reviewThreads"}'
 expect "overflowed review thread page recovered" pending_has C1
+expect "new round and claim persisted together" jq -e '.round==.pending.round and (.pending.claim.token|type=="string" and length>0)' "$D/state.json"
 run_case paginated-thread-comments 0 '[]' "PR_WATCH_PAGE_FIXTURE=$page_file" -- "{\"threads\":[$BOT],\"overflowThread\":true}"
 expect "nested thread comment page recovered" pending_has C1
 expect "initial thread comment retained" pending_has C2
