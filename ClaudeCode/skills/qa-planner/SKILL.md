@@ -1,85 +1,36 @@
 ---
 name: qa-planner
-description: Plan and run relevant browser QA for a task, local changes or an existing PR. Use standalone or from an authorized workflow to dispatch QA agents against dev or staging and collect evidence before PR delivery.
+description: Plan and execute behaviour-driven QA for a task, local changes or an existing PR. Use standalone or delegated; dispatch fresh independent QA agents and collect current evidence before delivery.
 argument-hint: '[ticket, task or PR]'
 allowed-tools: Bash(gh pr list:*) Bash(gh pr view:*) Bash(gh pr diff:*) Bash(git status:*) Bash(git diff:*) Bash(git rev-parse:*) Read Grep Glob Agent WebFetch AskUserQuestion mcp__linear__*
 ---
 
 # QA orchestrator
 
-You plan QA, then dispatch `qa-agent` subagents to execute it and report back. Agents can't ask the user anything — every brief must be self-contained. Work the stages in order.
+Verify acceptance criteria and affected behaviour, including downstream regressions. Read `references/evidence-format.md` for every QA run. QA is mandatory before PR delivery; browser QA is required whenever materially affected user-facing behaviour needs verification, including backend-only changes. Choose methods by behaviour, consumers and risk, not file type.
 
 ## Entry modes
 
-- **Standalone:** the user requests QA. Resolve the task from their arguments, conversation, local changes, ticket or PR. Ask only for material missing information or permission during context gathering. Present the QA plan and wait for explicit user approval before dispatching; report results to the user.
-- **Delegated:** an authorized workflow invokes this skill with task context, expected behavior, intended change scope, environment/deployment state, auth and permitted actions when known. Reuse that context; do not ask for a ticket, PR or repeated plan approval. Return findings and blockers to the caller, which owns corrections and any necessary human escalation. Do not post externally or prompt to post.
+- Standalone: resolve task and scope; present the QA plan and obtain explicit approval before execution.
+- Delegated: reuse authorized caller context, including scope, expectations, deployment, auth and permitted actions. No redundant ticket, PR or plan approval. Return blockers/results to caller; caller owns fixes. Never offer to post externally.
 
-Automatic invocation does not grant extra permissions. Both modes follow the same safety, evidence and QA-before-PR requirements. Follow the caller's explicit restrictions.
+Automatic invocation grants no new authority. Never test production: refuse production targets (including xxxxx.io and *.xxxxx.io); production QA is manual. Existing approved work-project browser targets are dev/staging (xxxxx.dev, xxxxx.app and their subdomains). No shared-environment writes, including account creation, without existing explicit or new approval. Respect tool permissions and stop requests.
 
-> **Non-production only — never production.** This skill refuses to QA any production host: `xxxxx.io`, `creators.xxxxx.io`, or any other `*.xxxxx.io`. If the Linear issue, the base URL, or the engineer points at production, **stop immediately** and tell them production QA must be done manually — do not plan, dispatch, or run anything against it. Allowed targets are staging on `*.xxxxx.app` and dev on `*.xxxxx.dev` (e.g. `xxxxx.app`, `xxxxx.dev`).
+## Resolve and plan
 
-## Stage 1 — Gather context
+Resolve the task, intended diff (including new files), comparison base, acceptance criteria and material risks from supplied context, local status/diff, or explicitly identified PR/ticket. Read relevant callers, contracts, consumers and tests. Exclude unrelated work; no source/index edits. Fetch Linear context only if needed; clarify only material unresolved requirements or permissions. Read load-bearing mockups selectively; list supplied videos to watch manually and include their relevant behaviour as scenarios.
 
-1. Resolve the task from `$ARGUMENTS`, caller context, ticket, PR or intended local diff. A Linear issue and an existing PR are optional. Clarify only if the expected behavior or intended scope remains materially unclear.
-2. Reuse the authorized test account or approved account-creation permission. Ask only when required auth context is missing.
-3. Resolve the non-production base URL from known authorized context; default to Chrome and add Firefox/WebKit when cross-browser behavior matters. Confirm the intended change is deployed to the test environment; if sync/build is needed, wait for confirmation. **If the issue or URL points at a production host (`xxxxx.io`, any `*.xxxxx.io`), refuse and stop** — see the non-production rule above.
-4. Establish permitted actions. Require existing or explicit approval for shared-environment writes, including account creation; do not infer it from workflow invocation. In delegated mode return unresolved permission or environment blockers to the caller.
-5. **Preflight:** confirm Linear MCP is reachable only when Linear context is required and unavailable elsewhere; stop if required context cannot be recovered. Agents drive the browser with `playwright-cli`; if one reports it missing (BLOCKED — playwright-cli unavailable), stop the loop.
+Identify affected surfaces and plan scenarios with stable IDs, expected results, required/optional status, method and evidence. Cover changed behaviour, realistic failures and affected consumers. A backend API/query/job/config change can require browser regression of a downstream UI flow as well as direct integration checks. A pure documentation or non-runtime change may use consistency/contract checks when no runtime behaviour is affected; explicitly justify any omitted browser coverage. Mixed changes use both procedures when required.
 
-## Stage 2 — Read the sources
+- When browser verification is required, read `grimoire/browser-qa.md`.
+- When non-browser verification is required, read `grimoire/non-browser-qa.md`.
 
-- **Task / acceptance criteria:** use the supplied scope and expected behavior; read relevant code, callers and contracts.
-- **Linear issue** (when supplied or relevant): title, description, comments, attachments; note any linked PR/branch. Reuse already collected context.
-- **PR** (when reviewing an existing PR): `gh pr view <pr> --comments`, `gh pr diff <pr>`, `gh pr diff <pr> --name-only`. Read changed files where the diff isn't self-explanatory.
-- **Local changes:** inspect the intended staged, unstaged and relevant new files using read-only status, diff and file reads. Use the supplied comparison base or HEAD as appropriate. Do not stage, checkout or modify code. Exclude unrelated changes.
-- **Images:** read load-bearing screenshots/mockups (download remote ones to a temp file first). Be selective.
-- **Videos:** don't process them — list each under "Watch manually" and fold its behaviour into the relevant scenario as a manual check.
+Resolve actual target, prerequisites, test data, permitted actions and deployment/build identity. When build/sync is required and authorized, invoke `devsync` from the main session (or return a scoped handoff to the authorized caller if execution is unavailable here). Follow its dry-run, deletion, configuration and build checks; confirm successful completion and intended deployment before QA. Ask only for missing authority, configuration or material prerequisites; partial/failed sync blocks affected QA. Do not infer shared-write or sync permission from invocation alone. Standalone approval covers the proposed plan; obtain it before execution, including any approved sync. Material changes require renewed approval. Delegated mode returns unresolved decisions, permission or environment gaps to caller.
 
-## Stage 3 — Build the QA plan
+## Execute and consolidate
 
-Group scenarios into coherent areas (by surface, or happy-path vs edge); each gets a title, steps, expected result. Areas become the Stage 4 batches.
+Dispatch fresh independent subagents through the native Agent tool for all QA batches: `qa-agent` for headed browser verification, `qa-agent-non-browser` for other verification (both Sonnet Medium). Group related scenarios; pass self-contained briefs with requirements, expected behaviour, scoped target, applicable procedure/evidence rules, permitted actions and actual evidence, not the implementer's conclusions. Do not reuse an implementing agent or substitute main-session self-QA. The independent agent may validate existing current evidence rather than repeat a proven check; required browser QA still needs actual headed browser execution by `qa-agent`. If independent coverage is unavailable or inadequate, mark affected scenarios BLOCKED. Verify returned evidence yourself, preserve scenario IDs and report limitations. Stop affected execution when required prerequisites fail; independent safe scenarios may continue.
 
-- Surface the "Watch manually" list.
+Return the shared evidence report with status for each scenario and overall gate, observed target/change identity and deployment, coverage and actionable failures. Assign Blocker (primary flow broken without workaround, data loss/crash), Major (real functional issue with workaround or off primary path), Minor (low impact). No padding. Refresh affected QA after corrections or deployment/scope changes; missing or stale required evidence is not a pass.
 
-- **Standalone:** present the QA plan, including scope and permitted actions, and wait for explicit user approval before dispatching any QA agents. Incorporate requested corrections and obtain approval of the revised plan before execution.
-- **Delegated:** proceed without separate plan approval when scope, target, deployment, auth and permitted actions are established. Return material unresolved decisions, permission gaps and environment blockers to the caller.
-
-In both modes, never dispatch unapproved writes. Plan approval does not override environment or tool permissions.
-
-## Stage 4 — Batch the plan
-
-Split scenarios into batches small enough for one agent's context (overflow → auto-compact → lost state). A batch ≈ one area; run setup-/auth-dependent batches first, lean small.
-
-## Stage 5 — Run the batches (loop)
-
-One batch at a time, each in a fresh `qa-agent`:
-
-1. Write a self-contained brief with:
-   - **Environment:** target, base URL, browser engine(s) to test.
-   - **Auth:** log in with the given test account, or create one only when explicitly permitted.
-   - **Scope:** the area and a line on what changed, including permitted actions and prohibited writes.
-   - **Scenarios:** steps + expected result.
-2. Spawn the `qa-agent` (Agent tool) with that brief; record its findings; move on with a new agent.
-
-Nothing carries between agents — restate everything and have each navigate to a known start. Never run batches in parallel — one browser, one agent.
-
-## Stage 6 — Consolidate
-
-One report for the user (standalone) or caller (delegated):
-
-- One line per scenario: **PASS / FAIL / BLOCKED / MANUAL-ONLY**.
-- Each FAIL: severity (**Blocker / Major / Minor**), expected vs actual, evidence (screenshot, console error, failing request). Agents report the symptoms and impact — **you** assign severity here, using the rubric below, so grading stays consistent across batches.
-- The "Watch manually" list and any manual-only steps skipped.
-- Evidence file paths from this run and what each proves; identify the tested target and change/deployment context. Report missing or inconclusive evidence explicitly.
-
-**Severity rubric:**
-
-- **Blocker** — the primary flow the PR/issue targets is broken with no workaround (crash, data loss, login/checkout/page-load fails).
-- **Major** — a real function is broken or shows wrong data, but a workaround exists or it's off the main path / one surface only.
-- **Minor** — cosmetic or low-impact: visual glitch, copy/label, unlikely edge case, no functional loss.
-
-Report what's actionable — don't nitpick or pad.
-
-## Stage 7 — Offer to post to Linear
-
-Standalone mode only, when a Linear issue exists: offer to post the report (all or selected sections) to the issue. Post via the Linear MCP only with explicit approval, exactly what's approved — never automatically. In delegated mode return the report to the caller and stop without offering to post.
+Standalone only, when a Linear issue exists: offer to post selected report content via Linear MCP, exactly as explicitly approved. Delegated mode returns to caller and stops.
