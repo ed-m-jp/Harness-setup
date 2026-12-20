@@ -1,155 +1,26 @@
 ---
 name: context-audit
-description: >
-  Audit your Claude Code setup for token waste and context bloat. Use when
-  the user says "audit my context", "check my settings", "why is Claude so
-  slow", "token optimization", "context audit", or runs /context-audit.
-  Starts by running /context to see real overhead, then audits MCP servers,
-  CLAUDE.md rules, skills, settings, and file permissions. Returns a
-  health score with specific fixes.
+description: Read-only audit of Claude Code context, instructions, memory, skills, settings and MCP overhead using repository inspection or measured /context data when available.
 user-invocable: true
 ---
 
-# Usage Audit
+# Context audit
 
-Bloated context costs more and produces worse output. This skill finds
-the waste and tells you what to cut.
+Quality first: reduce context that adds no useful constraint, knowledge or evidence. Do not weaken safeguards or preferences to lower token counts. Audit is read-only; changes require separate authorization.
 
-## Step 1: Get /context Data
+## Establish scope and evidence
 
-Check the conversation history for /context output. If the user already
-ran /context in this session, use that data. If not, ask:
+Audit only requested global/project scope. Inspect the supplied repository copy or effective installed files; distinguish them. If /context output is available, use it to identify measured overhead. If not, proceed with a static audit and label runtime usage unknown. Ask for /context only when needed to measure a material claim. Never claim to have run an unavailable slash command.
 
-"Run /context in this session terminal and let me know when you're done. I can't run
-slash commands myself, but once I can see the breakdown I'll audit
-everything it flags."
+## Inspect relevant sources
 
-STOP HERE. Do NOT proceed to Step 2 until the user has ran /context. The context breakdown determines
-what to audit and in what order. Without it, the audit is guessing.
-Output the message above and wait for the user's next message.
+- Instructions and memory: trace actual loaded files/imports and on-demand links; distinguish always-loaded text from references and project memory. Find duplication, contradictions, stale rules, unnecessary templates and task-specific material loaded globally. Preserve unique user preferences and permissions.
+- Skills and agents: distinguish discovery metadata from invoked bodies. Check redundant rules, overlapping responsibilities and unnecessary context/delegation. Prefer existing skills and progressive loading; do not split solely by line count.
+- Settings, plugins and MCP: inspect relevant configuration without printing secrets. Identify active tools and measured overhead where known; don't assume fixed tokens per server or zero-cost CLI replacements. Recommend changes only with evidence, compatibility and capability trade-offs. No speculative compaction, output-limit or deny-rule changes.
+- Execution: if traces exist, separate startup, task input, cached/uncached tokens where available, output, elapsed time, repeated reads and subagent overhead. Do not infer token savings from line counts.
 
-## Step 2: Audit What's Bloated
+## Report and validate
 
-Based on the /context output, audit each category from largest to
-smallest. Run checks in parallel where possible.
+Report scope, source paths, measured versus estimated evidence and limitations. Count actual file bytes/lines as static size indicators, not token measurements. Rank findings by impact, quality/safety risk and effort; give the smallest correction and what must stay. No arbitrary health score or mandatory output template.
 
-### MCP Servers
-
-Each server loads full tool definitions into context every turn
-(~15,000-20,000 tokens each).
-
-- Count configured servers from settings.json
-- Flag any with CLI alternatives (Playwright, Google Workspace, GitHub
-  all have CLIs that cost zero tokens when idle)
-- Report total MCP overhead from /context output
-
-### CLAUDE.md
-
-Read all CLAUDE.md files (project root, .claude/, ~/.claude/).
-Count lines. Then read every rule and test against five filters:
-
-| Filter | Flag when... |
-|--------|-------------|
-| Default | Claude already does this without being told ("write clean code", "handle errors") |
-| Contradiction | Conflicts with another rule in same or different file |
-| Redundancy | Repeats something already covered elsewhere |
-| Bandaid | Added to fix one bad output, not improve outputs generally |
-| Vague | Interpreted differently every time ("be natural", "use good tone") |
-
-If total CLAUDE.md lines > 200, check for progressive disclosure
-opportunities: rules that only apply to specific tasks (API conventions,
-deployment steps, testing guidelines) should move to reference files
-with one-line pointers. Only recommend splitting when the file is
-actually bloated -- a lean CLAUDE.md with universal context is fine
-as a single file.
-
-### Skills
-
-Scan .claude/skills/*/SKILL.md. For each skill:
-- Count lines (flag > 200, critical > 500)
-- Run the same five filters on instructions
-- Check for restated goals, hedging ("you may want to"), synonymous
-  instructions ("be concise" + "keep it short" + "don't be verbose")
-
-### Settings
-
-Check settings.json for:
-
-| Setting | Flag if | Recommended |
-|---------|---------|-------------|
-| autocompact_percentage_override | Missing or > 80 | 75 |
-| BASH_MAX_OUTPUT_LENGTH (env) | At default (30-50K) | 150000 |
-
-### File Permissions
-
-Check settings.json for `permissions.deny` rules. If missing, check
-whether bloat directories exist in the project:
-
-| If this exists... | Should deny... |
-|-------------------|---------------|
-| package.json | node_modules, dist, build, .next, coverage |
-| Cargo.toml | target |
-| go.mod | vendor |
-| pyproject.toml / requirements.txt | __pycache__, .venv, *.egg-info |
-
-## Step 3: Score and Report
-
-Score starts at 100. Deduct per issue:
-
-| Issue | Points |
-|-------|--------|
-| CLAUDE.md > 200 lines | -10 |
-| CLAUDE.md > 500 lines | -20 |
-| Per 5 rules flagged by filters | -5 |
-| Contradictions between files | -10 |
-| Missing autocompact override | -10 |
-| Missing bash output override | -5 |
-| Skill > 200 lines | -5 each |
-| Skill > 500 lines | -10 each |
-| Per MCP server | -3 each |
-| No deny rules + bloat dirs exist | -10 |
-
-Floor at 0. Output this format:
-
-```
-# Usage Audit
-
-Score: {N}/100 [{CLEAN|NEEDS WORK|BLOATED|CRITICAL}]
-
-## Context Breakdown (from /context)
-{Paste the key numbers from /context output}
-
-## Issues Found
-
-### [{CRITICAL|WARNING|INFO}] {Category}
-{What's wrong}
-Fix: {One-line actionable fix}
-
-### Rules to Cut
-{Each flagged rule: the text, which filter, one-line reason}
-
-### Conflicts
-{Contradictions between files, with paths}
-
-## Top 3 Fixes
-1. {Highest-impact fix}
-2. {Second}
-3. {Third}
-```
-
-Score labels: 90-100 CLEAN, 70-89 NEEDS WORK, 50-69 BLOATED, 0-49 CRITICAL.
-Severity: CRITICAL > 10pts, WARNING 5-10pts, INFO < 5pts.
-
-## Step 4: Offer to Fix
-
-After the report:
-
-"Want me to fix any of these? I can:
-- Show you a cleaned-up CLAUDE.md with the flagged rules removed
-- Add the missing settings.json configs
-- Add permissions.deny rules for build artifacts
-- Show which skills to compress"
-
-Auto-apply settings.json and permissions.deny (safe, reversible).
-Show diffs for CLAUDE.md and skills -- let the user confirm before
-modifying instruction files.
+For authorized improvements, compare before/after static size and verify references and policy coverage. Measure live usage with comparable model, project, plugins and session conditions; evaluate quality on representative tasks before claiming runtime savings. Report unavailable measurements. Never edit settings, permissions, memory or instructions merely because the audit ran.
