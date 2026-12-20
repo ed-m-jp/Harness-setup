@@ -16,11 +16,18 @@ function check(string $name, bool $pass): void
 $c = new Catalog();
 check('total', quote(7, 7, ['A', 'B', 'A'], $c) === 1000);
 check('quote uses one batch request', $c->calls === 1);
-try {
-    quote(8, 7, ['A'], new Catalog());
-    check('reject non-owner', false);
-} catch (DomainException $e) {
-    check('reject non-owner', $e->getMessage() === 'Forbidden');
+foreach ([['A'], []] as $unauthorizedSkus) {
+    $c = new Catalog();
+    $label = $unauthorizedSkus === [] ? 'non-owner empty' : 'non-owner';
+    try {
+        quote(8, 7, $unauthorizedSkus, $c);
+        check('reject ' . $label, false);
+    } catch (DomainException $e) {
+        check('reject ' . $label, $e->getMessage() === 'Forbidden');
+    } catch (InvalidArgumentException $e) {
+        check('reject ' . $label, false);
+    }
+    check($label . ' does not call catalog', $c->calls === 0);
 }
 $c = new Catalog();
 check('legacy result', legacySubtotal(['A', 'B', 'A'], $c) === 1000);
