@@ -131,11 +131,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.claude/hooks/pr-default-reviewers.sh\"",
-            "timeout": 30
-          },
-          {
-            "type": "command",
             "command": "bash \"$HOME/.claude/hooks/pr-watch.sh\"",
             "timeout": 3900,
             "asyncRewake": true
@@ -147,11 +142,6 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$HOME/.claude/hooks/pr-default-reviewers.sh\"",
-            "timeout": 30
-          },
           {
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/pr-watch.sh\"",
