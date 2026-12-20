@@ -45,9 +45,9 @@ update_state() {
 empty_state() {
   jq -nc --arg url "$URL" '{version:1,url:$url,round:0,seen:[],pending:null,stopped:false,watch:null,cwd:"",session:""}'
 }
-valid_state() {
-  jq -e --arg url "$URL" '
-    .version==1 and .url==$url
+validated_state() {
+  jq -ce --arg url "$URL" '
+    select(.version==1 and .url==$url
     and (.round|type=="number" and .>=0 and .==floor)
     and (.seen|type=="array" and all(.[];type=="string"))
     and (.stopped|type=="boolean")
@@ -57,8 +57,9 @@ valid_state() {
     and (.pending==null or (.pending as $p | $p.round==.round and
       ($p.claim==null or ($p.claim|type=="object" and (.token|type=="string" and test("^[a-f0-9-]{36}$")) and (.session|type=="string" and length>0))) and
       ($p.head_sha|type=="string" and test("^[a-f0-9]{40}$")) and
-      ($p.items|type=="array" and length>0 and all(.[];type=="object" and (.id|type=="string")))))' >/dev/null <<<"$STATE"
+      ($p.items|type=="array" and length>0 and all(.[];type=="object" and (.id|type=="string"))))))' "$@"
 }
+valid_state() { validated_state <<<"$STATE" >/dev/null; }
 read_legacy_state() {
   local r stopped=false oldpid
   oldpid=$(cat "$DIR/pid" 2>/dev/null || true)
@@ -74,7 +75,7 @@ read_legacy_state() {
 load_state() { # under lock; existing state is read-only
   [[ ! -L "$DIR" && ! -L "$DIR/state.json" ]] || return 1
   if [[ -f "$DIR/state.json" ]]; then
-    STATE=$(cat "$DIR/state.json") && valid_state
+    STATE=$(validated_state "$DIR/state.json")
     return
   fi
   if [[ -f "$DIR/round" && -f "$DIR/seen.json" ]]; then
@@ -88,7 +89,7 @@ proc_start() {
   local pid=$1 line rest
   local -a fields
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
-  line=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+  IFS= read -r line <"/proc/$pid/stat" 2>/dev/null || return 1
   rest=${line##*) }
   read -r -a fields <<<"$rest"
   [[ "${fields[0]:-}" != Z && -n "${fields[19]:-}" ]] || return 1
@@ -102,14 +103,23 @@ watch_identity() {
     [$w.token,$w.pid,$w.start,$w.boot,.session,(.generation // ""),(.stopped|tostring)]|@tsv' <<<"$STATE") || return 1
   IFS=$'\t' read -r watch_token watch_pid watch_start watch_boot watch_session watch_generation watch_stopped <<<"$identity"
 }
-owns_watch() { watch_identity && [[ "$watch_token" == "$TOKEN" ]]; }
-session_dir() { printf '%s/.sessions/%s' "$STATE_ROOT" "$(printf '%s' "$1" | sha256sum | cut -d ' ' -f1)"; }
-session_generation() { cat "$(session_dir "$1")/generation" 2>/dev/null; }
+owns_watch() { jq -e --arg token "$TOKEN" '.watch.token==$token' >/dev/null <<<"$STATE"; }
+session_dir() {
+  local digest
+  digest=$(printf '%s' "$1" | sha256sum) || return 1
+  printf '%s/.sessions/%s' "$STATE_ROOT" "${digest%% *}"
+}
+session_generation() { local gen; IFS= read -r gen <"$(session_dir "$1")/generation" 2>/dev/null && printf '%s\n' "$gen"; }
 session_active() {
   [[ "$2" =~ ^[a-f0-9-]{36}$ && "$(session_generation "$1")" == "$2" ]]
 }
 active_watch() {
-  owns_watch && [[ "$watch_stopped" == false ]] && session_active "$watch_session" "$watch_generation"
+  local gen
+  # The arm establishes this lifecycle path. Read its current value on every check.
+  jq -e --arg token "$TOKEN" --arg sid "$WATCH_SESSION" --arg gen "$GENERATION" '
+    .watch.token==$token and .session==$sid and .generation==$gen and .stopped==false
+  ' >/dev/null <<<"$STATE" &&
+    IFS= read -r gen <"$GENERATION_FILE" 2>/dev/null && [[ "$gen" == "$GENERATION" ]]
 }
 live_watch() {
   watch_identity && [[ "$watch_stopped" == false && "$watch_boot" == "$(cat /proc/sys/kernel/random/boot_id)" ]] &&
@@ -157,9 +167,17 @@ issue_ticket() { # caller holds lock; output is consumed only by the matching Po
   printf 'PR_WATCH_ARM %s\n' "$ticket"
 }
 clear_watch() { update_state '.watch=null'; }
+release_watch() { # caller holds the state lock and has verified the token
+  clear_watch || { echo "PR review watch: could not release ownership for $URL; inspect state before rearming." >&2; exit 1; }
+  unlock_state
+  trap - EXIT
+}
 finish_watch() {
+  # Unexpected exits and cancellation only. Never clear a successor's token.
   if lock_state; then
-    if [[ -f "$DIR/state.json" ]] && load_state && owns_watch; then clear_watch || true; fi
+    if [[ -f "$DIR/state.json" ]] && load_state && owns_watch; then
+      clear_watch || echo "PR review watch: ownership cleanup failed for $URL" >&2
+    fi
     unlock_state
   fi
 }
@@ -473,6 +491,7 @@ watch_loop() {
           [[ "$clear_review" == true && "$green" == true ]]; then
         update_state '.stopped=true|.watch=null' || exit 1
         unlock_state
+        trap - EXIT
         echo "PR review watch: $URL has $appr current-head approvals and green CI, watcher stopped. Tell Edward; don't mark it ready or merge." >&2
         exit 2
       fi
@@ -498,6 +517,8 @@ watch_loop() {
     if (( now - quiet_from >= QUIET || now - armed >= MAX_ARM )); then
       # Recheck ownership before even a status wake after an interrupted query.
       lock_active
+      # Expected status wakes release ownership synchronously, not best-effort in EXIT.
+      release_watch
       if [[ "$issue" == GitHub* ]]; then
         echo "PR review watch: $URL monitoring incomplete ($issue); state retained. Rearm after recovery." >&2
       else
@@ -529,6 +550,7 @@ arm() { # url session cwd mode: new/auto/replay
       .pending.claim==null and (if .pending!=null then $mode=="replay" else .round<$cap end)
     ' >/dev/null <<<"$STATE"; then unlock_state; exit 0; fi
   TOKEN=$(cat /proc/sys/kernel/random/uuid) || { unlock_state; exit 1; }
+  WATCH_SESSION=$2; GENERATION_FILE="$(session_dir "$2")/generation"
   pid=$$; start=$(proc_start "$pid") || { unlock_state; exit 1; }
   boot=$(cat /proc/sys/kernel/random/boot_id) || { unlock_state; exit 1; }
   update_state --arg token "$TOKEN" --arg pid "$pid" --arg start "$start" --arg boot "$boot" --arg session "$2" --arg gen "$GENERATION" --arg cwd "$wd" \
@@ -633,7 +655,7 @@ case "${1:-}" in
     unlock_state ;;
   peek)
     parse_url "${2:-}" || exit 1
-    if [[ -f "$DIR/state.json" ]]; then STATE=$(cat "$DIR/state.json") && valid_state || exit 1
+    if [[ -f "$DIR/state.json" ]]; then STATE=$(validated_state "$DIR/state.json") || exit 1
     elif [[ -f "$DIR/seen.json" ]]; then STATE=$(empty_state | jq --slurpfile s "$DIR/seen.json" '.seen=$s[0]') || exit 1
     else STATE=$(empty_state); fi
     VIEWER=$(viewer 2>/dev/null) || exit 1

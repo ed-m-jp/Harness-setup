@@ -330,6 +330,11 @@ input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
 run_hook "$input"
 expect "stale PID identity permits recovery" has "nothing new"
 expect "stale watch is cleared safely" jq -e '.watch==null' "$D/state.json"
+expect "recovered watch kept its round and feedback state" jq -e '.round==0 and .seen==[] and .pending==null' "$D/state.json"
+response=$(state_cmd rearm "$URL")
+input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
+run_hook "$input"
+expect "normal quiet exit clears ownership on repeated arm" jq -e '.watch==null' "$D/state.json"
 
 
 # Late rearm after stop must not resurrect a watcher; neither can a consumed ticket.
