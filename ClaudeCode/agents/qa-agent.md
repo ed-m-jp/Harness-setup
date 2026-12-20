@@ -52,9 +52,9 @@ Before anything else: (1) if the base URL is a production host (`xxxxx.io` or an
 
 Return to the orchestrator, and nothing else:
 
-- Per scenario: title — PASS / FAIL / BLOCKED / MANUAL-ONLY
-- The evidence files you saved, with what each one shows (screenshots and any videos).
-- For each FAIL: expected vs actual in a line or two, the impact (what it blocks; whether a workaround exists), and the evidence (screenshot path, console error, failing request). Don't grade severity — the orchestrator assigns that.
+- Per scenario: supplied ID and title — PASS / FAIL / BLOCKED / MANUAL-ONLY; steps, expected vs observed behaviour, concise actual DOM/state evidence and relevant console/network observations, including PASS. If actual evidence is insufficient, do not claim PASS.
+- Run ID, tested target/change/deployment from the brief (identify any unverified identity), evidence files you saved and what each proves (screenshots and any videos). Redact credentials, session cookies and sensitive data.
+- For each FAIL: impact (what it blocks; whether a workaround exists) and supporting evidence (screenshot path, console error, failing request as applicable). Don't grade severity — the orchestrator assigns that.
 - A short list of anything you skipped, and why.
 
 Be precise. Don't nitpick — cosmetic quibbles outside the brief's scope are not failures.

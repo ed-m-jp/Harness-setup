@@ -63,7 +63,7 @@ Record the validated PR identity and remote head. Recheck the result before push
 
 ## Body
 
-The repo template's four headings, in order, nothing added. Write it in the user's own voice and style, as described in the global memory `~/.claude/memory/feedback_write_as_me.md` (read it first): plain first person, no bold labels, no em dashes, no "This PR".
+The repo template's four headings, in order, nothing added. Write the entire body, including Test Plan and evidence captions, in the user's own voice and style, as described in the global memory `~/.claude/memory/feedback_write_as_me.md` (read it first): plain first person, no bold labels, no em dashes, no "This PR".
 
 - **What and Why: aim for 80 words in total, bullets included.** One short paragraph of two or three sentences: what was wrong ("Currently ...") and what happens now ("Now ..."). Then at most three one-line bullets, only for what the reviewer can't get from the diff: a trade-off, what's left for later or out of scope, who validated it. No file-by-file list, no internals a reviewer reads in the code; code identifiers in backticks only when they help. Count the words before creating the PR; over 80 means cut, not compress. The one exception: when cutting would drop something the reviewer must know (a risk, a behaviour change outside the obvious one, a rollout or migration step, a known gap) or the PR is big and important (many surfaces, a multi-step migration), go up to 150 words for that information only, and say in your reply why it is longer. Being thorough is not a reason; most PRs fit in 80.
 - **Tasks (Linear/Sentry):** full Linear and/or Sentry URLs, one per line. `none` for No Linear.
