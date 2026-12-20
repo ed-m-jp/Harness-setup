@@ -1,5 +1,7 @@
 # Claude Code setup
 
+See the [skill catalogue](skills/README.md) for all active skills, their responsibilities and when to invoke them. This guide covers installation and operational setup.
+
 ## Install the PR review watcher
 
 The watcher follows a pull request after it opens and wakes Claude Code when new review comments, failing CI checks, or merge conflicts need attention.
