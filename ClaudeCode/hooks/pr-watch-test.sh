@@ -3,6 +3,7 @@
 # Run: bash ~/.claude/hooks/pr-watch-test.sh   (about 40 s)
 set -uo pipefail
 HOOK="$HOME/.claude/hooks/pr-watch.sh"
+bash -n "$HOOK" || exit 1
 URL="https://github.com/acme/widgets/pull/777"
 ROOT=$(mktemp -d)
 # Removed on exit, interrupted runs included; kept when a check failed so it can be inspected.

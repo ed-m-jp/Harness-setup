@@ -378,6 +378,7 @@ arm() { # url session cwd mode: new/auto/replay
 }
 hook_mode() {
   local input cmd event session cwd url action target
+  local watcher_re='pr-watch\.sh[[:space:]]+(start|rearm|ack)[[:space:]]+(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)([[:space:]]|$)'
   input=$(cat)
   cmd=$(jq -er '.tool_input.command // ""' <<<"$input" 2>/dev/null) || exit 0
   event=$(jq -r '.hook_event_name // ""' <<<"$input")
@@ -389,7 +390,7 @@ hook_mode() {
       grep -oE 'https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*' | sort -u)
     parse_url "$url" || exit 0
     arm "$URL" "$session" "$cwd" new
-  elif [[ "$cmd" =~ pr-watch\.sh[[:space:]]+(start|rearm|ack)[[:space:]]+(https://github\.com/[^[:space:]\"']+) ]]; then
+  elif [[ "$cmd" =~ $watcher_re ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     action=${BASH_REMATCH[1]}; target=${BASH_REMATCH[2]}
     if [[ "$action" == rearm ]]; then arm "$target" "$session" "$cwd" replay
