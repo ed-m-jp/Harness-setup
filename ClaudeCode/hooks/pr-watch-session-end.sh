@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SessionEnd: persist cancellation in constant work, then prune closed PR state independently.
+# SessionEnd: release matching polling tokens, then prune closed PR state independently.
 set -uo pipefail
 sid=$(jq -er '.session_id | select(type=="string" and length>0)') || exit 1
 bash "$HOME/.claude/hooks/pr-watch.sh" kill-session "$sid" || {

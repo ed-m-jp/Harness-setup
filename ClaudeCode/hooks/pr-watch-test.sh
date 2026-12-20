@@ -251,6 +251,22 @@ expect "agent owns decision" has "reject incorrect ones"
 expect "ask for material input" has "Ask Edward only"
 expect "no automatic PR edits" has "Never edit the PR title, description or Test Plan automatically"
 
+# A normal push after remediation re-arms the same hook, with no lifecycle setup.
+mkdir -p "$ROOT/push-bin"
+cat >"$ROOT/push-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == pr && "$2" == view ]] || exit 99
+printf '%s\n' 'https://github.com/acme/widgets/pull/777'
+EOF
+chmod 700 "$ROOT/push-bin/gh"
+THIRD=$(thread T6 C6 reviewer-later User)
+fx "{\"threads\":[$HUMAN,$SECOND,$THIRD]}" >"$CASE/fx0.json"
+PATH="$ROOT/push-bin:$PATH" run_hook "$(rearm_input "" test "git push origin HEAD:refs/heads/pr-branch")"
+expect "push automatically re-arms" has "round 3/6"
+expect "push round only new item" jq -e 'map(.id)==["C6"]' "$D/round-3.json"
+expect "push retains notification history" jq -e '.seen|sort==["C1","C5","C6"]' "$D/state.json"
+
+
 CMD="ls -la" run_case overlapping 0 '[]' -- '{}'
 input_a=$(rearm_input "$URL" owner "gh pr create --draft")
 input_b=$(rearm_input "$URL" other "gh pr create --draft")

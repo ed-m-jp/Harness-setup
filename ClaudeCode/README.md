@@ -109,9 +109,9 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 | --- | --- |
 | `bash ~/.claude/hooks/pr-watch.sh start <pr-url>` | Watch an existing PR |
 | `bash ~/.claude/hooks/pr-watch.sh status` | List watched PRs |
-| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url>` | Preview what the watcher would report |
+| `bash ~/.claude/hooks/pr-watch.sh peek <pr-url> [--all]` | Preview new or all current feedback |
 | `bash ~/.claude/hooks/pr-watch.sh stop <pr-url>` | Stop watching a PR |
-| `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for merged, closed, or stale PRs |
+| `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for confirmed merged or closed PRs |
 
 ## Sync a working tree to a dev box
 
