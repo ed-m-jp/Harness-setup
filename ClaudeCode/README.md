@@ -198,3 +198,11 @@ For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into 
 - `agents/` and `skills/` hold reusable agents and skills. For projects using the QA browser hooks, copy the QA entries from [projectSetting/settings.json](projectSetting/settings.json) and put [qa-browser.md](hook-rules/qa-browser.md) in the project's `.claude/hook-rules/` directory.
 - To enable the branch and PR guard, copy `guard-branch-pr-create.sh` and the `create-pr` skill, then merge its `PreToolUse` registration from [settings.json](settings.json). The guard expects `/create-pr` when creating branches or PRs.
 - For automatic review requests, copy `pr-default-reviewers.sh` and merge its `PostToolUse` and `PostToolUseFailure` entries. In the local settings' `env` object, set `PR_DEFAULT_REVIEWERS_OWNER` to the GitHub organization and `PR_DEFAULT_REVIEWERS` to comma-separated GitHub logins.
+
+## Project-specific code review guidance
+
+The global reviewers are language-neutral. Install [generate-review-guidance](skills/generate-review-guidance/SKILL.md) with the other personal skills and run `/generate-review-guidance` from a repository to generate or refresh its own review knowledge. It uses the native project auto-memory folder (see [Claude Code memory](https://code.claude.com/docs/en/memory#storage-location)), not a tracked project file. If the session cannot identify the location, use `/memory` to confirm it.
+
+Only the index link loads with project memory at startup; the review skills read applicable guidance on demand. No profile is required for ordinary reviews. Guidance is contextual, not authorization. No automatic generation, hooks or settings changes.
+
+Before switching an existing project to the new reviewers, generate its guidance and compare coverage against any previously curated project checklists. Preserve distinctive domain knowledge that is not obvious from source alone. Re-run the skill after material architecture or convention changes, not after every commit. The guide is local to the repository's memory on this installation; it is not automatically shared with other machines.
