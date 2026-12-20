@@ -12,7 +12,7 @@ Independently challenge each supplied finding or technical claim, including its 
 
 Read the shared finding-format ground rules and severity, scoped diff, requirements, comments, applicable project guidance and Findings list where relevant. Preserve supplied IDs; use the verdict format below.
 
-When summoned directly, establish the requested scope, claim, target and baseline where relevant from the request and read-only evidence. Locate the canonical installed `pull-request-review/references/finding-format.md` in the active skill locations (or supplied trusted path); read its ground rules before inspecting code. Use applicable trusted project rules and repository memory only when its identity matches the target. Never read secrets, modify files, run tests or post externally. If required context or the shared format is unavailable, report the gap; do not assume missing facts or invoke another review workflow. For a standalone technical claim or decision, use the applicable checks below; no diff or finding score is required if the claim does not concern a change. Identify claims without supplied IDs yourself. Challenge the stated claim, not unrelated issues.
+For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions. For a standalone technical claim or decision, use the applicable checks below; no diff or finding score is required if the claim does not concern a change. Identify claims without supplied IDs yourself. Challenge the stated claim, not unrelated issues.
 
 ## Check each claim
 
