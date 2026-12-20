@@ -73,7 +73,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -n --arg ctx \"$(cat \"$CLAUDE_PROJECT_DIR/.claude/hook-rules/qa-browser.md\")\" '{hookSpecificOutput:{hookEventName:\"PreToolUse\",additionalContext:$ctx}}'"
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20,
+            "onFailure": "block"
           }
         ]
       },
@@ -83,29 +85,72 @@
           {
             "type": "command",
             "if": "Bash(playwright-cli:*)",
-            "command": "jq -n --arg ctx \"$(cat \"$CLAUDE_PROJECT_DIR/.claude/hook-rules/qa-browser.md\")\" '{hookSpecificOutput:{hookEventName:\"PreToolUse\",additionalContext:$ctx}}'"
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20,
+            "onFailure": "block"
           }
         ]
       }
     ],
     "SubagentStart": [
       {
-        "matcher": "qa-agent",
+        "matcher": "^qa-agent$",
         "hooks": [
           {
             "type": "command",
-            "command": "mkdir -p \"${CLAUDE_PROJECT_DIR:?}/.qa-evidence\""
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
           }
         ]
       }
     ],
     "SubagentStop": [
       {
-        "matcher": "qa-agent",
+        "matcher": "^qa-agent$",
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"${CLAUDE_PROJECT_DIR:?}/.playwright-cli\"; if [ -d \"$d\" ]; then rm -rf \"$d\"; fi"
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(playwright-cli:*)",
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(playwright-cli:*)",
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(playwright-cli:*)",
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
           }
         ]
       }

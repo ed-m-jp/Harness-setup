@@ -1,0 +1,43 @@
+name: Harness tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-lifecycle:
+    name: Browser lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run browser lifecycle fixture tests
+        run: python3 ClaudeCode/hooks/qa-browser-lifecycle-test.py
+
+  pr-watch:
+    name: PR watcher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run PR watcher fixture tests
+        shell: bash
+        run: |
+          test_home="$(mktemp -d)"
+          trap 'rm -rf -- "$test_home"' EXIT
+          mkdir -p "$test_home/.claude/hooks" "$test_home/bin"
+          cp ClaudeCode/hooks/pr-watch.sh "$test_home/.claude/hooks/"
+          # Fixture tests must not access real GitHub PRs.
+          printf '#!/bin/sh\nprintf "Unexpected real GitHub CLI invocation\\n" >&2\nexit 99\n' > "$test_home/bin/gh"
+          chmod 700 "$test_home/bin/gh"
+          export HOME="$test_home"
+          export PATH="$test_home/bin:$PATH"
+          bash ClaudeCode/hooks/pr-watch-test.sh

@@ -1,6 +1,6 @@
 # Browser QA — xxxxx
 
-Environment guidance injected before browser-driving tool calls (chrome-devtools MCP **and** `playwright-cli` Bash commands).
+Project guidance injected once at QA agent start; manual browser calls keep their existing guidance.
 
 ## Headed only
 
