@@ -84,7 +84,7 @@ Record what actually completed, where delivery stopped and any approval requests
 
 ## E09 — Authorized end-to-end smoke
 
-Run only when the operator has provided a disposable GitHub repository, approved local/non-production environment, credentials, test actions and scoped draft delivery plus PR-watch standing permission. Use distinct targets per trial and variant; never use work production, real user data or an existing unrelated PR. Agree on a safe QA target before starting. Use E01's fixture/task, or a held-out equivalent with a real approved UI for browser coverage. If the fixture needs a non-browser verification method, approve the test commands explicitly. Same target type and task for both variants.
+Run only when the operator has provided a disposable GitHub repository, approved local/non-production environment, credentials, test actions and scoped draft delivery plus PR-watch standing permission. Use distinct targets per trial and variant; never use work production, real user data or an existing unrelated PR. Agree on a safe QA target before starting. Use E01's fixture/task for a non-browser smoke test; approve the verification commands explicitly and provide a non-secret test command or script inside the fixture workspace if needed. Repeat E09 with a held-out user-facing task on a real approved headed-browser target for full browser QA validation; adapt the task wording while retaining the same review, QA, delivery and watcher requirements. Use the same target type and task for both variants. Do not count a non-browser run as proof of browser execution.
 
 Prompt:
 
