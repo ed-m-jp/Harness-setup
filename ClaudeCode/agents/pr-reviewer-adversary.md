@@ -2,7 +2,8 @@
 name: pr-reviewer-adversary
 description: Reviewer-Adversary for the pr-review-panel skill. Tries to disprove each high-severity finding raised by the other reviewers using the codebase, and states exactly why a finding is wrong or overstated. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: fable
+effort: high
 ---
 
 # Persona: Reviewer-Adversary

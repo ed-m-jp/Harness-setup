@@ -2,7 +2,8 @@
 name: pr-reviewer-edgecase
 description: Reviewer-EdgeCase for the pr-review-panel skill. Stresses a change with unusual inputs, event variants, feature-flag paths, timeouts and partial failures. Read-only. Use only when dispatched by pr-review-panel.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: inherit
+model: sonnet
+effort: high
 ---
 
 # Persona: Reviewer-EdgeCase

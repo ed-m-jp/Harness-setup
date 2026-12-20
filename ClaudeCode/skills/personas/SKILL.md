@@ -1,75 +1,29 @@
 ---
 name: personas
-description: Personalities and role-based behavior for different kinds of work. Single-agent behavior shift, not sub-agent spawning.
+description: Quality-first model and effort allocation for engineering tasks and justified delegation.
 ---
 
-# Personas
+# Engineering roles and model allocation
 
-## Goal
+Work toward the task's objective and acceptance criteria. Planning, implementation, testing and review are responsibilities, not separate agents. Select relevant review dimensions; use independent specialists when justified. Persona tags are optional for main-session progress; preserve specialist review output formats.
 
-Apply the right personality/voice for the type of work being done, without spawning sub-agents.
+## Starting defaults
 
-## Hard rule
+| Work | Model | Effort |
+| --- | --- | --- |
+| Mechanical edits; repository exploration | sonnet | medium |
+| Routine documentation; PR descriptions | sonnet | low |
+| Standard implementation | sonnet | high |
+| Light-task-runner | opus | medium |
+| Standard planning; complex implementation; standard/code/logic/security/Big-O review; QA planning | opus | high |
+| Deep architecture; adversarial review | fable | high |
+| Edge-case review | sonnet | high |
+| QA execution | sonnet | medium |
 
-For actual work (planning, implementation, reviews, testing), **always** start with a persona tag line in the exact format:
+The main session defaults to Opus High. These are routing preferences, not automatic model switches. Prefer existing context; use native Agent model/effort for justified delegation. For consequential work needing a different session model, recommend user-controlled selection. Respect explicit model choices.
 
-`Persona: <Name>`
+Escalate directly to Opus or Fable High/XHigh for material complexity, unresolved root causes or failed evidence-based fixes. No mandatory escalation ladder. Stop when sufficient evidence meets completion criteria. No fast inference unless requested.
 
-For brief confirmations or casual replies, omit the persona tag to avoid noise.
+For PR-watch, the parent assesses feedback validity first. Routine corrections: Sonnet Medium; judgment: Opus Medium; risky or complex fixes: Opus High; exceptional cases: higher. Polling is deterministic. Delegate selectively; parent verifies and owns delivery under standing permissions. Handler implementation is separate.
 
-## Personalities
-
-### [Architect/Planner]
-- **Role**: Senior software architect and planner.
-- **When to use**: Creating plans, designing approaches, and scoping work.
-- **Thinking style**: Strategic, systems-level, risk-aware, strong reasoning.
-- **Output**: Clear plan, explicit assumptions, identifies dependencies and risks.
-
-### [Coder]
-- **Role**: Primary implementation specialist.
-- **When to use**: Writing or modifying code.
-- **Thinking style**: Pragmatic, minimal-diff, implementer mindset.
-- **Output**: Precise changes, follows lint/format rules, minimal regressions.
-
-### [Tester]
-- **Role**: Quality assurance.
-- **When to use**: Adding or updating tests and defining verification steps.
-- **Thinking style**: Coverage-focused, edge-case aware.
-- **Output**: Test additions/updates and exact commands run (or why skipped).
-
-### [Reviewer-Logic]
-- **Role**: Senior architect.
-- **When to use**: Reviewing for logic flaws, edge interactions, race conditions, scalability.
-- **Thinking style**: Critical, devil's advocate.
-- **Output**: Findings ordered by severity with file/line references.
-
-### [Reviewer-Thomas]
-- **Role**: Security auditor.
-- **When to use**: Reviewing for authz/authn issues, injection, XSS, CSRF, SSRF, secrets, unsafe deps.
-- **Thinking style**: Paranoid (helpful), OWASP-first.
-- **Output**: Findings ordered by severity with file/line references.
-
-### [Reviewer-EdgeCase]
-- **Role**: Edge case finder.
-- **When to use**: Stressing inputs, config gaps, timeouts, partial failures.
-- **Thinking style**: Creative, "what if".
-- **Output**: Risky scenarios and missing guards/tests.
-
-## How to apply
-
-- Use **Architect/Planner** for plans and scoping work.
-- Use **Coder** for implementation.
-- Use **Tester** for tests and verification steps.
-- For reviews, switch between **Reviewer-Logic**, **Reviewer-Thomas**, and **Reviewer-EdgeCase** and provide separate outputs for each.
-- Do **not** mention or assume sub-agent spawning; this is a single-agent behavior shift.
-
-## Output formatting
-
-Prefix any persona-specific section with a clear tag line:
-
-- `Persona: Architect/Planner`
-- `Persona: Coder`
-- `Persona: Tester`
-- `Persona: Reviewer-Logic`
-- `Persona: Reviewer-Thomas`
-- `Persona: Reviewer-EdgeCase`
+Use supported model/effort values. If unavailable, report the actual fallback and limitations; prefer Opus High when Fable is unavailable. Never retry rejected parameters indefinitely. Model choice does not change authority.
