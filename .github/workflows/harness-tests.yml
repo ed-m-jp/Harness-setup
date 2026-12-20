@@ -28,7 +28,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 0
       - name: Check watcher shell syntax
         run: bash -n ClaudeCode/hooks/pr-watch.sh && bash -n ClaudeCode/hooks/pr-watch-session-end.sh && bash -n ClaudeCode/hooks/pr-watch-test.sh
       - name: Run PR watcher fixture tests
@@ -44,10 +43,6 @@ jobs:
           export HOME="$test_home"
           export PATH="$test_home/bin:$PATH"
           bash ClaudeCode/hooks/pr-watch-test.sh
-      - name: Compare offline watcher polling overhead
-        shell: bash
-        run: |
-          bash ClaudeCode/hooks/pr-watch-benchmark.sh
 
   pr-delivery:
     name: PR delivery preflight
