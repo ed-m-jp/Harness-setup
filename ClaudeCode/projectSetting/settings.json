@@ -74,7 +74,8 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
-            "timeout": 20
+            "timeout": 20,
+            "onFailure": "block"
           }
         ]
       },
@@ -85,7 +86,8 @@
             "type": "command",
             "if": "Bash(playwright-cli:*)",
             "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
-            "timeout": 20
+            "timeout": 20,
+            "onFailure": "block"
           }
         ]
       }
@@ -128,6 +130,19 @@
       }
     ],
     "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(playwright-cli:*)",
+            "command": "python3 \"$HOME/.claude/hooks/qa-browser-lifecycle.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
       {
         "matcher": "Bash",
         "hooks": [

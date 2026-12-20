@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 ENGINES = {'chrome', 'firefox', 'webkit', 'msedge'}
 ACTIONS = set('goto snapshot find click dblclick fill type press select check uncheck hover drag drop upload eval console requests request request-headers request-body response-headers response-body screenshot pdf video-start video-stop video-chapter video-show-actions video-hide-actions tracing-start tracing-stop go-back go-forward reload keydown keyup mousemove mousedown mouseup mousewheel dialog-accept dialog-dismiss resize tab-list tab-new tab-select tab-close generate-locator highlight run-code close'.split())
 FLAGS = set('--raw --json --depth --boxes --max-results --regex --format --all --clear --static --filter --filename --submit --size --duration --description --position --path --data --style --hide --button --modifiers --timeout'.split())
-EVENTS = {'SubagentStart', 'SubagentStop', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure'}
+EVENTS = {'SubagentStart', 'SubagentStop', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied'}
 
 
 def require(ok, message):
@@ -130,8 +130,10 @@ def validate(data, project, run, state):
     if op == 'open':
         config = '--config=' + str(run / 'config.json')
         required = {'--headed', '--browser=' + engine, config}
-        require(len(args) == 4 and required.issubset(args), 'open needs headed, assigned engine/config and one URL')
-        check_url(next(x for x in args if x not in required))
+        urls = [x for x in args if x not in required]
+        require(len(args) == 4 and required.issubset(args) and len(urls) == 1,
+                'open needs headed, assigned engine/config and one URL')
+        check_url(urls[0])
         require(name not in state['sessions'], 'session name cannot be reused; start a fresh batch')
         require(not any(s != 'closed' for s in state['sessions'].values()), 'close prior engine first')
         require(name not in active_sessions(project), 'session name already active')
@@ -165,13 +167,17 @@ def validate(data, project, run, state):
     return state
 
 
-def managed(data, project, root):
-    event = data['hook_event_name']
+def run_directory(data, project, root):
     ids = [data.get('session_id'), data.get('agent_id')]
     require(all(isinstance(x, str) and x for x in ids), 'missing QA agent identity')
-    require(Path(data['cwd']).resolve() == project, 'QA must use project root')
     key = hashlib.sha256(json.dumps([str(project), *ids]).encode()).hexdigest()
-    run = root / key
+    return root / key
+
+
+def managed(data, project, root):
+    event = data['hook_event_name']
+    require(Path(data['cwd']).resolve() == project, 'QA must use project root')
+    run = run_directory(data, project, root)
     state_path = run / 'state.json'
     if event == 'SubagentStart' and not run.exists():
         guidance(project)
@@ -192,6 +198,15 @@ def managed(data, project, root):
         updated = validate(data, project, run, state)
         if updated is not None:
             save(state_path, updated)
+    elif event == 'PermissionDenied':
+        # Only the matching, explicitly denied call is known not to have run.
+        # Other denial types may not emit this event; retain uncertain state.
+        p = state['pending']
+        if p and p['id'] == data.get('tool_use_id'):
+            if p['op'] == 'open':
+                del state['sessions'][p['name']]
+            state['pending'] = None
+            save(state_path, state)
     elif event in ('PostToolUse', 'PostToolUseFailure'):
         p = state['pending']
         if p and p['id'] == data.get('tool_use_id'):
@@ -214,9 +229,7 @@ def managed(data, project, root):
             shutil.rmtree(run)
 
 
-def main():
-    os.umask(0o077)
-    data = json.load(sys.stdin)
+def main(data):
     require(isinstance(data, dict), 'invalid hook payload')
     event = data.get('hook_event_name')
     require(event in EVENTS, 'unknown lifecycle event')
@@ -236,13 +249,29 @@ def main():
 
 
 def run():
+    os.umask(0o077)
+    data = None
     try:
-        main()
+        data = json.load(sys.stdin)
+        main(data)
         return 0
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
-        # Exit 2 blocks PreToolUse. Lifecycle hooks cannot prevent creation;
-        # absent/invalid state consequently blocks the next managed tool call.
-        print('QA lifecycle refused or retained state: ' + type(exc).__name__ + ': ' + str(exc), file=sys.stderr)
+    except Exception as exc:
+        event = data.get('hook_event_name') if isinstance(data, dict) else None
+        # Invalid/unclassified input is fail-closed. Known lifecycle events
+        # must not force an agent to keep working on a housekeeping failure.
+        reason = type(exc).__name__
+        if isinstance(exc, (ValueError, KeyError, OSError, subprocess.SubprocessError)):
+            reason += ': ' + str(exc)
+        if event in EVENTS - {'PreToolUse'}:
+            try:
+                project = Path(os.environ['CLAUDE_PROJECT_DIR']).resolve(strict=True)
+                location = str(run_directory(data, project, Path.home() / '.cache/harness-browser-qa'))
+            except Exception:
+                location = 'unresolved QA cache path'
+            prefix = 'QA cleanup deferred' if event == 'SubagentStop' else 'QA lifecycle incomplete (' + event + ')'
+            notice(prefix + ': ' + reason + '; retained state if present at ' + location)
+            return 0
+        print('QA lifecycle refused: ' + reason, file=sys.stderr)
         return 2
 
 

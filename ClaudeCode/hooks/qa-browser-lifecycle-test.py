@@ -169,7 +169,9 @@ class LifecycleTest(unittest.TestCase):
         with patch.object(MODULE.shutil, 'rmtree', side_effect=OSError('simulated cleanup failure')) as remove:
             # The mock must expose the Linux implementation capability.
             remove.avoids_symlink_attacks = True
-            self.call('SubagentStop', code=2)
+            response = self.call('SubagentStop', stop_hook_active=True)
+            self.assertIn('cleanup deferred', response['systemMessage'])
+            self.assertIn(str(run), response['systemMessage'])
         self.assertTrue(run.exists())
         self.assertTrue((self.shared / 'manual.yaml').exists())
 
@@ -182,7 +184,9 @@ class LifecycleTest(unittest.TestCase):
         self.post(self.pre(self.open_command(run, name)))
         self.post(self.pre(f'playwright-cli -s={name} close'))
         self.list_file.write_text('{"unexpected": []}')
-        self.call('SubagentStop', code=2)
+        response = self.call('SubagentStop', stop_hook_active=True)
+        self.assertIn('cleanup deferred', response['systemMessage'])
+        self.assertIn(str(run), response['systemMessage'])
         self.assertTrue(run.exists())
 
     def test_missing_start_fails_closed(self):
@@ -196,8 +200,53 @@ class LifecycleTest(unittest.TestCase):
 
     def test_symlink_evidence_refused(self):
         (self.project / '.qa-evidence').symlink_to(self.shared, target_is_directory=True)
-        self.call('SubagentStart', code=2)
+        response = self.call('SubagentStart')
+        self.assertIn('lifecycle incomplete', response['systemMessage'])
+        self.pre('playwright-cli -s=manual close', code=2)
         self.assertTrue((self.shared / 'manual.yaml').exists())
+
+    def test_duplicate_open_flag_refused(self):
+        run, name = self.start()
+        self.pre(self.open_command(run, name).replace('https://xxxxx.dev', '--headed'), code=2)
+        self.assertIsNone(json.loads((run / 'state.json').read_text())['pending'])
+
+    def test_unexpected_pre_exception_blocks(self):
+        run, name = self.start()
+        with patch.object(MODULE, 'validate', side_effect=RuntimeError('unexpected')):
+            self.pre(self.open_command(run, name), code=2)
+        self.assertIsNone(json.loads((run / 'state.json').read_text())['pending'])
+
+    def test_post_error_retains_state_without_forcing_retry(self):
+        run, name = self.start()
+        ident = self.pre(self.open_command(run, name))
+        with patch.object(MODULE, 'save', side_effect=RuntimeError('unexpected')):
+            response = self.call('PostToolUse', tool_use_id=ident, tool_response={})
+        self.assertIn('lifecycle incomplete', response['systemMessage'])
+        self.assertIn(str(run), response['systemMessage'])
+        self.assertIn('deferred', self.call('SubagentStop')['systemMessage'])
+        self.assertTrue(run.exists())
+
+    def test_matching_permission_denial_releases_only_denied_call(self):
+        run, name = self.start()
+        ident = self.pre(self.open_command(run, name))
+        self.call('PermissionDenied', tool_use_id='other')
+        self.pre(self.open_command(run, name), code=2)
+        self.call('PermissionDenied', tool_use_id=ident)
+        self.post(self.pre(self.open_command(run, name)))
+        ident = self.pre(f'playwright-cli -s={name} close')
+        self.call('PermissionDenied', tool_use_id=ident)
+        self.post(self.pre(f'playwright-cli -s={name} close'))
+        self.call('SubagentStop')
+        self.assertFalse(run.exists())
+
+    def test_unreported_denial_remains_conservative(self):
+        run, name = self.start()
+        self.post(self.pre(self.open_command(run, name)))
+        self.pre(f'playwright-cli -s={name} snapshot')
+        # A deny rule or manual denial may produce no matching hook event.
+        self.pre(f'playwright-cli -s={name} close', code=2)
+        self.assertIn('deferred', self.call('SubagentStop')['systemMessage'])
+        self.assertTrue(run.exists())
 
 
 if __name__ == '__main__':
