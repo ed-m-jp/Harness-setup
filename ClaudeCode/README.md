@@ -198,3 +198,9 @@ For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into 
 - `agents/` and `skills/` hold reusable agents and skills. For projects using the QA browser hooks, copy the QA entries from [projectSetting/settings.json](projectSetting/settings.json) and put [qa-browser.md](hook-rules/qa-browser.md) in the project's `.claude/hook-rules/` directory.
 - To enable the branch and PR guard, copy `guard-branch-pr-create.sh` and the `create-pr` skill, then merge its `PreToolUse` registration from [settings.json](settings.json). The guard expects `/create-pr` when creating branches or PRs.
 - For automatic review requests, copy `pr-default-reviewers.sh` and merge its `PostToolUse` and `PostToolUseFailure` entries. In the local settings' `env` object, set `PR_DEFAULT_REVIEWERS_OWNER` to the GitHub organization and `PR_DEFAULT_REVIEWERS` to comma-separated GitHub logins.
+
+## Project-specific code review guidance
+
+The global review agents are language-neutral. Keep repository conventions, domain invariants, framework-specific checks and known cross-repo consumers in the project's `.claude/review-guidance.md` and existing project rules. The review panel and standard review use applicable sections when present; no profile is needed for other projects.
+
+[Existing Laravel/Vue review guidance](projectSetting/review-guidance.md) preserves the previous project-specific checklists. Copy it only into the corresponding project, fill in any redacted identifiers, and keep it aligned with that project's rules. Do not install it globally. No profile is loaded automatically for unrelated repositories.
