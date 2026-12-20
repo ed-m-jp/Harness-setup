@@ -19,7 +19,7 @@ Use the requested target or unambiguous caller context. Only review existing Git
 
 ## Choose coverage
 
-Classify review risk independently of implementation depth. A fresh reviewer must review local post-implementation changes authored by this session or its implementation agents; if local authorship is unknown, require a fresh reviewer. Direct review is acceptable for low-risk changes known to be independently authored. Independence does not require a full panel.
+Classify review risk independently of implementation depth. Dispatch at least one fresh independent reviewer subagent through the native Agent tool for local post-implementation changes authored by this session or its implementation agents, or when local authorship is unknown. Self-review, a role change in the main session or reuse of an implementing agent does not satisfy this requirement. Direct review is acceptable for low-risk changes known to be independently authored. Independence does not require a full panel.
 
 - Light: direct if independence is not required; otherwise fresh general reviewer (pr-reviewer-code, Opus High).
 - Standard: typically 1–2 independent general or relevant specialist reviewers when justified; meet the independence requirement.
