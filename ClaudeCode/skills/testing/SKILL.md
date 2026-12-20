@@ -1,26 +1,15 @@
 ---
 name: testing
-description: Testing and build guidance for changes.
+description: Select and execute relevant tests and build checks for a change, with regression evidence.
 ---
 
 # Testing
 
-## Goal
+Verify changed behaviour and affected contracts using the project's existing scripts and test conventions. Inspect callers, consumers, shared dependencies and existing tests; choose the smallest set that actually covers the risk, not just the edited test file.
 
-Run the most relevant checks for the change and document exactly what was run.
-You are always allowed to access the network to run backend tests.
+- For bugs, reproduce and capture failing-before/passing-after evidence when practical. If reproduction is unavailable, explain why and verify the original trigger after the fix.
+- Cover relevant success, failure, boundary and downstream regression paths. Expand to related suites or integration/build checks when shared code, contracts, configuration or dependencies change. Use lint/static checks where relevant; they do not prove runtime behaviour.
+- For material performance changes, compare the relevant metric against a baseline under comparable conditions and an agreed threshold.
+- Use approved test environments and existing tool permissions. Network access does not authorize production access, shared writes or destructive test setup. Verify the test target before execution.
 
-## Workflow
-1. Check project scripts (composer.json, package.json, etc.).
-2. Run the most relevant checks for the change.
-3. If you can't run something, say why and rely on CI.
-
-## Output format
-Provide:
-- Exact commands run
-- Any skipped commands and why
-
-## Constraints
-- Prefer scripts from project config.
-- Limit backend tests to the test file you changed when possible.
-- For frontend-only changes, run lint + unit tests where applicable.
+Record exact commands, actual results/exit status, evidence, scope/revision and skipped or blocked checks with reasons. CI may supplement evidence but unrun or required blocked checks are not a pass. Reuse current applicable results in QA; rerun affected checks after changes. Testing does not replace required affected-surface QA.

@@ -218,3 +218,7 @@ Install `pull-request-review/` with its `grimoire/` and `references/` directorie
 - `/pull-request-review full-panel local` or `/pull-request-review full-panel 123` — all five specialists; adversary conditional on findings.
 
 `grimoire/` is our convention for on-demand procedures, not a Claude Code feature or another skill. The main skill reads the required procedure only when needed. Keep the shared finding format beside the canonical skill. No wrapper, automatic PR discovery or model change.
+
+## Behaviour-driven QA
+
+Install `qa-planner/` with its `grimoire/` and `references/` directories, the updated `testing` and `create-pr` skills, Light runner and QA memory. QA stays mandatory. Select checks by affected behaviour and consumers; browser regressions remain required for backend changes affecting user-facing flows. Browser QA remains headed and sequential. The planner's evidence contract allows actual non-visual verification without decorative screenshots. The browser session/cleanup implementation is unchanged in this step.
