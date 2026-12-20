@@ -24,6 +24,6 @@ The main session defaults to Opus High. These are routing preferences, not autom
 
 Escalate directly to Opus or Fable High/XHigh for material complexity, unresolved root causes or failed evidence-based fixes. No mandatory escalation ladder. Stop when sufficient evidence meets completion criteria. No fast inference unless requested.
 
-For PR-watch, the parent assesses feedback validity first. Routine corrections: Sonnet Medium; judgment: Opus Medium; risky or complex fixes: Opus High; exceptional cases: higher. Polling is deterministic. Delegate selectively; parent verifies and owns delivery under standing permissions. Handler implementation is separate.
+PR-watch uses deterministic polling; the on-demand pr-watch-handler owns remediation-specific routing. The parent assesses validity before any justified delegation and owns delivery.
 
 Use supported model/effort values. If unavailable, report the actual fallback and limitations; prefer Opus High when Fable is unavailable. Never retry rejected parameters indefinitely. Model choice does not change authority.
