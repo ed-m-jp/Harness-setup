@@ -34,7 +34,7 @@ close_lock() { exec {LOCK_FD}>&-; }
 atomic_json() {
   local target=$1 value=$2 tmp
   [[ ! -L "$target" && ( ! -e "$target" || -f "$target" ) ]] || return 1
-  tmp=$(mktemp "$DIR/.write.XXXXXXXX") || return 1
+  tmp=$(mktemp "$(dirname -- "$target")/.write.XXXXXXXX") || return 1
   if printf '%s\n' "$value" >"$tmp" && mv -f -- "$tmp" "$target"; then return 0; fi
   rm -f -- "$tmp"; return 1
 }
@@ -97,23 +97,48 @@ watch_alive() {
   actual=$(proc_start "$pid") && [[ "$actual" == "$start" ]]
 }
 owns_watch() { [[ "$(jq -r '.watch.token // ""' <<<"$STATE")" == "$TOKEN" ]]; }
-session_key() { printf '%s' "$1" | sha256sum | cut -d ' ' -f1; }
-session_cancelled() { [[ -f "$STATE_ROOT/.cancelled/$(session_key "$1")" ]]; }
-active_watch() { owns_watch && ! session_cancelled "$(jq -r '.session' <<<"$STATE")" && [[ "$(jq -r '.stopped' <<<"$STATE")" == false ]]; }
-cancel_session() {
+session_dir() { printf '%s/.sessions/%s' "$STATE_ROOT" "$(printf '%s' "$1" | sha256sum | cut -d ' ' -f1)"; }
+session_generation() { cat "$(session_dir "$1")/generation" 2>/dev/null; }
+session_active() {
+  [[ "$2" =~ ^[a-f0-9-]{36}$ && "$(session_generation "$1")" == "$2" ]]
+}
+state_session_active() {
+  session_active "$(jq -r '.session' <<<"$STATE")" "$(jq -r '.generation // ""' <<<"$STATE")"
+}
+active_watch() { owns_watch && state_session_active && [[ "$(jq -r '.stopped' <<<"$STATE")" == false ]]; }
+live_watch() { watch_alive && state_session_active; }
+
+# Rotate the execution lifecycle at launch/resume, not on compaction.
+# Record each relevant tool's original generation synchronously; consume once on post.
+session_lifecycle() {
+  local dir gen=ended
   [[ -n "$1" && ! -L "$STATE_ROOT" ]] || return 1
-  mkdir -p "$STATE_ROOT/.cancelled" || return 1
-  [[ ! -L "$STATE_ROOT/.cancelled" ]] || return 1
-  # Atomic tombstone: no PR lock, no enumeration, also covers delayed hooks.
-  local marker="$STATE_ROOT/.cancelled/$(session_key "$1")"
-  ( set -o noclobber; : >"$marker" ) 2>/dev/null || [[ -f "$marker" && ! -L "$marker" ]]
+  dir=$(session_dir "$1")
+  mkdir -p "$dir/events" || return 1
+  [[ ! -L "$STATE_ROOT/.sessions" && ! -L "$dir" && ! -L "$dir/events" ]] || return 1
+  if [[ "$2" == start ]]; then gen=$(cat /proc/sys/kernel/random/uuid) || return 1; fi
+  atomic_json "$dir/generation" "$gen"
+}
+event_generation() {
+  local mode=$1 sid=$2 id=$3 dir file gen tmp
+  [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
+  dir=$(session_dir "$sid"); file="$dir/events/$id"
+  if [[ "$mode" == record ]]; then
+    gen=$(session_generation "$sid") && session_active "$sid" "$gen" || return 1
+    (set -o noclobber; printf '%s\n' "$gen" >"$file") 2>/dev/null
+  else
+    tmp=$(mktemp "$dir/events/.consume.XXXXXXXX") || return 1
+    if ! mv -f -- "$file" "$tmp" 2>/dev/null; then rm -f -- "$tmp"; return 1; fi
+    gen=$(cat "$tmp"); rm -f -- "$tmp"
+    session_active "$sid" "$gen" && printf '%s\n' "$gen"
+  fi
 }
 claim_matches() {
   [[ "$1" =~ ^[1-9][0-9]*$ && "$2" =~ ^[a-f0-9-]{36}$ ]] || return 1
   jq -e --arg round "$1" --arg claim "$2" '
     (.pending.round|tostring)==$round and .pending.claim.token==$claim
     and .stopped==false' >/dev/null <<<"$STATE" || return 1
-  ! session_cancelled "$(jq -r '.pending.claim.session' <<<"$STATE")"
+  session_active "$(jq -r '.pending.claim.session' <<<"$STATE")" "$(jq -r '.pending.claim.generation // ""' <<<"$STATE")"
 }
 issue_ticket() { # caller holds lock; output is consumed only by the matching PostToolUse
   local ticket
@@ -139,31 +164,28 @@ viewer() {
   else timeout 25s gh api --hostname github.com user --jq .login
   fi
 }
+PAGE_INFO='pageInfo{hasNextPage hasPreviousPage endCursor}'
+COMMENT_FIELDS='id body url author{login __typename}'
+THREAD_FIELDS="id isResolved path line comments(first:100){$PAGE_INFO nodes{$COMMENT_FIELDS}}"
+CHECK_FIELDS='__typename ... on CheckRun{databaseId name status conclusion detailsUrl checkSuite{app{slug}}} ... on StatusContext{context state targetUrl}'
+REVIEW_FIELDS='state commit{oid} author{login __typename}'
 fetch_raw() {
   if [[ -n "${PR_WATCH_FIXTURES:-}" ]]; then   # tests: replay fake GitHub replies listed in this file, one per call, the last one repeats
     local n fx; n=$(cat "$STATE_ROOT/.calls" 2>/dev/null || echo 0); echo $((n + 1)) > "$STATE_ROOT/.calls"
     fx=$(sed -n "$((n + 1))p" "$PR_WATCH_FIXTURES"); [[ -n "$fx" ]] || fx=$(tail -n 1 "$PR_WATCH_FIXTURES")
     cat "$fx"; return
   fi
-  timeout 25s gh api --hostname github.com graphql -F owner="$OWNER" -F repo="$REPO" -F num="$NUM" -f query='
-query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$num){
+  timeout 25s gh api --hostname github.com graphql -F owner="$OWNER" -F repo="$REPO" -F num="$NUM" -f query="
+query(\$owner:String!,\$repo:String!,\$num:Int!){repository(owner:\$owner,name:\$repo){pullRequest(number:\$num){
   id url number state headRefName headRefOid headRepository{nameWithOwner} baseRefName mergeable reviewDecision
-  commits(last:1){nodes{commit{oid statusCheckRollup{id state contexts(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{__typename
-    ... on CheckRun{databaseId name status conclusion detailsUrl checkSuite{app{slug}}}
-    ... on StatusContext{context state targetUrl}}}}}}}
-  latestReviews(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{state commit{oid} author{login __typename}}}
-  reviews(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{id state body url author{login __typename}}}
-  comments(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{id body url author{login __typename}}}
-  reviewThreads(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{id isResolved path line comments(first:100){pageInfo{hasNextPage hasPreviousPage endCursor} nodes{id body url author{login __typename}}}}}
-}}}'
+  commits(last:1){nodes{commit{oid statusCheckRollup{id state contexts(first:100){$PAGE_INFO nodes{$CHECK_FIELDS}}}}}}
+  latestReviews(first:100){$PAGE_INFO nodes{$REVIEW_FIELDS}}
+  reviews(first:100){$PAGE_INFO nodes{state $COMMENT_FIELDS}}
+  comments(first:100){$PAGE_INFO nodes{$COMMENT_FIELDS}}
+  reviewThreads(first:100){$PAGE_INFO nodes{$THREAD_FIELDS}}
+}}}"
 }
 
-# Complete only overflowing connections. A single bounded budget covers a whole poll.
-# All query fragments are fixed; cursor and node id are GraphQL variables.
-PAGE_INFO='pageInfo{hasNextPage hasPreviousPage endCursor}'
-COMMENT_FIELDS='id body url author{login __typename}'
-THREAD_FIELDS="id isResolved path line comments(first:100){$PAGE_INFO nodes{$COMMENT_FIELDS}}"
-CHECK_FIELDS='__typename ... on CheckRun{databaseId name status conclusion detailsUrl checkSuite{app{slug}}} ... on StatusContext{context state targetUrl}'
 page_request() {
   local typ=$1 id=$2 field=$3 fields=$4 cursor=$5 query
   query="query(\$id:ID!,\$cursor:String!){node(id:\$id){id ... on $typ{$field(first:100,after:\$cursor){$PAGE_INFO nodes{$fields}}}}}"
@@ -176,7 +198,7 @@ page_request() {
   fi
 }
 complete_connection() { # operates on SNAPSHOT and PAGE_BUDGET in the current shell
-  local path=$1 typ=$2 id=$3 field=$4 fields=$5 label=$6 conn cursor reply next
+  local path=$1 typ=$2 id=$3 field=$4 fields=$5 conn cursor reply next
   conn=$(jq -ce --argjson path "$path" 'getpath($path)' <<<"$SNAPSHOT") || return 1
   [[ "$(jq -r '.pageInfo.hasPreviousPage' <<<"$conn")" == false ]] || return 1
   while [[ "$(jq -r '.pageInfo.hasNextPage' <<<"$conn")" == true ]]; do
@@ -214,26 +236,26 @@ fetch() {
   id=$(jq -r '.data.repository.pullRequest.id // ""' <<<"$SNAPSHOT")
   for field in latestReviews reviews comments reviewThreads; do
     case "$field" in
-      latestReviews) fields='state commit{oid} author{login __typename}' ;;
+      latestReviews) fields=$REVIEW_FIELDS ;;
       reviews) fields="state $COMMENT_FIELDS" ;;
       comments) fields=$COMMENT_FIELDS ;;
       reviewThreads) fields=$THREAD_FIELDS ;;
     esac
     path=$(jq -nc --argjson p "$pr" --arg f "$field" '$p+[$f]')
-    complete_connection "$path" PullRequest "$id" "$field" "$fields" "$field" || {
+    complete_connection "$path" PullRequest "$id" "$field" "$fields" || {
       echo "pagination incomplete: $field" >&2; return 1; }
   done
   count=$(jq -r '.data.repository.pullRequest.reviewThreads.nodes|to_entries[]|select(.value.comments.pageInfo.hasNextPage==true or .value.comments.pageInfo.hasPreviousPage==true)|.key' <<<"$SNAPSHOT") || return 1
   for i in $count; do
     tid=$(jq -r --argjson i "$i" '.data.repository.pullRequest.reviewThreads.nodes[$i].id' <<<"$SNAPSHOT")
     path=$(jq -nc --argjson p "$pr" --argjson i "$i" '$p+["reviewThreads","nodes",$i,"comments"]')
-    complete_connection "$path" PullRequestReviewThread "$tid" comments "$COMMENT_FIELDS" "thread $tid comments" || {
+    complete_connection "$path" PullRequestReviewThread "$tid" comments "$COMMENT_FIELDS" || {
       echo "pagination incomplete: thread $tid comments" >&2; return 1; }
   done
   rollup=$(jq -r '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.id // ""' <<<"$SNAPSHOT")
   if [[ "$(jq '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup != null' <<<"$SNAPSHOT")" == true ]]; then
     path=$(jq -nc --argjson p "$pr" '$p+["commits","nodes",0,"commit","statusCheckRollup","contexts"]')
-    complete_connection "$path" StatusCheckRollup "$rollup" contexts "$CHECK_FIELDS" checks || {
+    complete_connection "$path" StatusCheckRollup "$rollup" contexts "$CHECK_FIELDS" || {
       echo "pagination incomplete: CI contexts" >&2; return 1; }
   fi
   # A paginated read is not transactional. Recheck PR identity and head.
@@ -280,27 +302,6 @@ valid_snapshot() {
         and ($p.reviewThreads|full and all(.nodes[];(.id|type=="string") and (.isResolved|type=="boolean") and (.comments|full and all(.nodes[];comment))))
       end))' >/dev/null
 }
-# New, unseen comments not written by me: unresolved thread comments, review bodies, human conversation comments.
-new_items() {
-  jq --arg me "$VIEWER" --argjson seen "$(jq '.seen' <<<"$STATE")" "$CHECKS_JQ"'
-    def who: (.author.login // "ghost");
-    def bot: ((.author.__typename // "") == "Bot") or (who | endswith("[bot]"));
-    def clean: gsub("<!--[\\s\\S]*?-->"; "");
-    $seen as $s
-    | .data.repository.pullRequest as $pr
-    | [ $pr.reviewThreads.nodes[] | select(.isResolved | not) | . as $t | .comments.nodes[]
-        | select(who != $me and (.id | IN($s[]) | not))
-        | {kind: "thread", thread: $t.id, id, path: $t.path, line: $t.line, author: who, bot: bot, url, body: (.body | clean)} ]
-    + [ $pr.reviews.nodes[] | select(who != $me and (.body | length) > 0 and (.id | IN($s[]) | not))
-        | {kind: "review", id, state, author: who, bot: bot, url, body: (.body | clean)} ]
-    + [ $pr.comments.nodes[] | select(who != $me and (bot | not) and (.id | IN($s[]) | not))
-        | {kind: "comment", id, author: who, bot: false, url, body: (.body | clean)} ]
-    + [ failed_checks[] | select(.id | IN($s[]) | not) ]
-    + [ select($pr.mergeable == "CONFLICTING")
-        | {kind: "conflict", id: "conflict:\($pr.commits.nodes[0].commit.oid)", base: $pr.baseRefName}
-        | select(.id | IN($s[]) | not) ]'
-}
-
 # Shared jq: checks on the PR's latest commit. CodeRabbit's own check is skipped (its findings come as comments).
 CHECKS_JQ='
   def checks: (.data.repository.pullRequest.commits.nodes[0].commit) as $c
@@ -317,29 +318,41 @@ CHECKS_JQ='
       end ];
   def pending_checks: [ checks
     | select((.__typename == "CheckRun" and .status != "COMPLETED") or (.__typename == "StatusContext" and (.state | IN("PENDING", "EXPECTED")))) ]
-    | length;'
-
-pending() { jq "$CHECKS_JQ pending_checks"; }
-failing() { jq "$CHECKS_JQ failed_checks | length"; }
-
-approvals() {
-  jq --arg me "$VIEWER" '.data.repository.pullRequest as $p |
-       [$p.latestReviews.nodes[] | select(.state=="APPROVED" and .commit.oid==$p.headRefOid
-          and .author.__typename=="User" and (.author.login|type=="string") and .author.login!=$me)
-       | .author.login] | unique | length'
-}
-green_ci() {
-  jq -e "$CHECKS_JQ"'
-    (.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.state=="SUCCESS")
-    and ([checks] | length>0 and all(.[];
-      if .__typename=="CheckRun" then .status=="COMPLETED" and (.conclusion|IN("SUCCESS","NEUTRAL","SKIPPED"))
-      else .state=="SUCCESS" end))' >/dev/null
-}
-no_changes_requested() {
-  jq -e '.data.repository.pullRequest as $p |
+    | length;
+  def approvals: .data.repository.pullRequest as $p |
+    [$p.latestReviews.nodes[] | select(.state=="APPROVED" and .commit.oid==$p.headRefOid
+      and .author.__typename=="User" and (.author.login|type=="string") and .author.login!=$me)
+    | .author.login] | unique | length;
+  def green: (.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.state=="SUCCESS")
+    and ([checks] | length>0 and all(.[]; if .__typename=="CheckRun" then .status=="COMPLETED"
+      and (.conclusion|IN("SUCCESS","NEUTRAL","SKIPPED")) else .state=="SUCCESS" end));
+  def no_changes_requested: .data.repository.pullRequest as $p |
     $p.reviewDecision!="CHANGES_REQUESTED" and
-    (any($p.latestReviews.nodes[]; .state=="CHANGES_REQUESTED" and .author.__typename=="User")|not)' >/dev/null
+    (any($p.latestReviews.nodes[]; .state=="CHANGES_REQUESTED" and .author.__typename=="User")|not);'
+
+# Evaluate the observed head once; both polling and preview use this result.
+snapshot_summary() {
+  jq --arg me "$VIEWER" --argjson seen "$(jq '.seen' <<<"$STATE")" "$CHECKS_JQ"'
+    def who: (.author.login // "ghost");
+    def bot: ((.author.__typename // "") == "Bot") or (who | endswith("[bot]"));
+    def clean: gsub("<!--[\\s\\S]*?-->"; "");
+    def unseen_items: $seen as $s
+    | .data.repository.pullRequest as $pr
+    | [ $pr.reviewThreads.nodes[] | select(.isResolved | not) | . as $t | .comments.nodes[]
+        | select(who != $me and (.id | IN($s[]) | not))
+        | {kind: "thread", thread: $t.id, id, path: $t.path, line: $t.line, author: who, bot: bot, url, body: (.body | clean)} ]
+    + [ $pr.reviews.nodes[] | select(who != $me and (.body | length) > 0 and (.id | IN($s[]) | not))
+        | {kind: "review", id, state, author: who, bot: bot, url, body: (.body | clean)} ]
+    + [ $pr.comments.nodes[] | select(who != $me and (bot | not) and (.id | IN($s[]) | not))
+        | {kind: "comment", id, author: who, bot: false, url, body: (.body | clean)} ]
+    + [ failed_checks[] | select(.id | IN($s[]) | not) ]
+    + [ select($pr.mergeable == "CONFLICTING")
+        | {kind: "conflict", id: "conflict:\($pr.commits.nodes[0].commit.oid)", base: $pr.baseRefName}
+        | select(.id | IN($s[]) | not) ];
+    {approvals:approvals,pending:pending_checks,failing:(failed_checks|length),
+     green:green,clear_review:no_changes_requested,items:unseen_items}'
 }
+
 
 checkout_matches() {
   local data=$1 wd branch head repo sha remote urls actual
@@ -382,7 +395,7 @@ render_pending() { # under lock; EXIT releases only our ownership
   [[ "$(jq '.pending.claim == null' <<<"$STATE")" == true ]] || exit 0
   active_watch || exit 0
   claim=$(cat /proc/sys/kernel/random/uuid) || exit 1
-  STATE=$(jq --arg claim "$claim" '.pending.claim={token:$claim,session:.session}' <<<"$STATE") && save_state || exit 1
+  STATE=$(jq --arg claim "$claim" '.pending.claim={token:$claim,session:.session,generation:.generation}' <<<"$STATE") && save_state || exit 1
   active_watch || exit 0
   round=$(jq -r '.pending.round' <<<"$STATE")
   items=$(jq -c '.pending.items' <<<"$STATE")
@@ -422,37 +435,47 @@ EOF
   exit 2
 }
 
+deliver() {
+  if ! checkout_matches "$1" >&2; then
+    unlock_state; echo "PR review watch: $URL checkout validation failed. Don't fix anything or switch branches; feedback remains unacknowledged." >&2; exit 2
+  fi
+  if [[ $# == 4 ]]; then
+    persist_round "$4" "$3" || { unlock_state; echo "PR review watch: cannot persist feedback; no acknowledgement recorded." >&2; exit 2; }
+  fi
+  render_pending "$2" "$3"
+}
+lock_active() {
+  lock_state || exit 1
+  if ! load_state || ! active_watch; then unlock_state; exit 0; fi
+}
 watch_loop() {
-  local armed quiet_from now data state appr pend fail head new ncom fail_since="" ready=0 issue=""
+  local armed quiet_from now data state summary appr pend fail head new ncom green clear_review fail_since="" ready=0 issue=""
   armed=$(date +%s); quiet_from=$armed
   trap finish_watch EXIT
   VIEWER=$(viewer 2>/dev/null) || { echo "PR review watch: cannot verify viewer identity; monitoring incomplete." >&2; exit 2; }
   [[ "$VIEWER" =~ ^[A-Za-z0-9-]+$ ]] || { echo "PR review watch: invalid viewer identity; monitoring incomplete." >&2; exit 2; }
   while :; do
-    lock_state || exit 1
-    if ! load_state || ! active_watch; then unlock_state; exit 0; fi
+    lock_active
     unlock_state
     now=$(date +%s)
     if data=$(fetch 2>&1) && valid_snapshot <<<"$data" 2>/dev/null; then
-      lock_state || exit 1
-      if ! load_state || ! active_watch; then unlock_state; exit 0; fi
+      lock_active
       state=$(jq -r '.data.repository.pullRequest.state' <<<"$data")
       if [[ "$state" != OPEN ]]; then remove_state || { unlock_state; exit 1; }; unlock_state; exit 0; fi
-      appr=$(approvals <<<"$data") && pend=$(pending <<<"$data") && fail=$(failing <<<"$data") && new=$(new_items <<<"$data") || {
+      summary=$(snapshot_summary <<<"$data") || {
         unlock_state; echo "PR review watch: cannot evaluate snapshot; retained state." >&2; exit 2; }
+      read -r appr pend fail green clear_review < <(jq -r '[.approvals,.pending,.failing,.green,.clear_review]|@tsv' <<<"$summary")
+      new=$(jq -c '.items' <<<"$summary") || exit 1
       head=$(jq -r '.data.repository.pullRequest.headRefOid' <<<"$data")
       issue=""
       if [[ "$(jq '.pending != null' <<<"$STATE")" == true ]]; then
         if [[ "$REPLAY" != 1 ]]; then unlock_state; exit 0; fi
-        if ! checkout_matches "$data" >&2; then
-          unlock_state; echo "PR review watch: $URL checkout validation failed. Don't fix anything or switch branches; pending round retained." >&2; exit 2
-        fi
-        render_pending "$appr" "$head"
+        deliver "$data" "$appr" "$head"
       fi
       (( pend > 0 )) && quiet_from=$now
       if (( appr >= APPROVALS && pend == 0 && fail == 0 )) && [[ "$new" == "[]" ]] &&
           [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" == MERGEABLE ]] &&
-          no_changes_requested <<<"$data" && green_ci <<<"$data"; then
+          [[ "$clear_review" == true && "$green" == true ]]; then
         STATE=$(jq '.stopped=true|.watch=null' <<<"$STATE")
         save_state || { unlock_state; exit 1; }
         unlock_state
@@ -466,17 +489,13 @@ watch_loop() {
           if (( ready == 0 )); then
             ready=1; unlock_state; sleep "$SETTLE"; continue
           fi
-          if ! checkout_matches "$data" >&2; then
-            unlock_state; echo "PR review watch: $URL checkout validation failed. Don't fix anything or switch branches; feedback remains unacknowledged." >&2; exit 2
-          fi
-          persist_round "$new" "$head" || { unlock_state; echo "PR review watch: cannot persist feedback; no acknowledgement recorded." >&2; exit 2; }
-          render_pending "$appr" "$head"
+          deliver "$data" "$appr" "$head" "$new"
         fi
         ready=0
       else
         fail_since=""; ready=0
       fi
-      if ! green_ci <<<"$data"; then issue="CI is not confirmed green"; fi
+      [[ "$green" == true ]] || issue="CI is not confirmed green"
       unlock_state
     else
       issue="GitHub lookup incomplete, malformed, failed or truncated"; ready=0
@@ -484,8 +503,7 @@ watch_loop() {
     fi
     if (( now - quiet_from >= QUIET || now - armed >= MAX_ARM )); then
       # Recheck ownership before even a status wake after an interrupted query.
-      lock_state || exit 1
-      if ! load_state || ! active_watch; then unlock_state; exit 0; fi
+      lock_active
       if [[ "$issue" == GitHub* ]]; then
         echo "PR review watch: $URL monitoring incomplete ($issue); state retained. Rearm after recovery." >&2
       else
@@ -500,7 +518,7 @@ arm() { # url session cwd mode: new/auto/replay
   local mode=$4 ticket=${5:-} wd pid start boot
   parse_url "$1" || exit 0
   [[ -n "$2" ]] || { echo "PR review watch: missing session identity" >&2; exit 2; }
-  session_cancelled "$2" && exit 0
+  session_active "$2" "$GENERATION" || exit 0
   wd=$(git -C "$3" rev-parse --show-toplevel 2>/dev/null) || { echo "PR review watch: checkout unavailable" >&2; exit 2; }
   open_lock && lock_state || exit 1
   if ! load_state "$([[ "$mode" == new ]] && echo 1 || echo 0)"; then
@@ -508,44 +526,63 @@ arm() { # url session cwd mode: new/auto/replay
     if [[ "$mode" == auto && ! -d "$DIR" ]]; then exit 0; fi
     echo "PR review watch: no usable state for $URL; start/migrate explicitly." >&2; exit 2
   fi
-  if session_cancelled "$2" || [[ "$(jq -r '.stopped' <<<"$STATE")" == true ]]; then unlock_state; exit 0; fi
+  if ! session_active "$2" "$GENERATION" || [[ "$(jq -r '.stopped' <<<"$STATE")" == true ]]; then unlock_state; exit 0; fi
   if [[ -n "$ticket" ]]; then
     jq -e --arg t "$ticket" --arg m "$mode" '.arm_ticket.token==$t and .arm_ticket.mode==$m' >/dev/null <<<"$STATE" || { unlock_state; exit 0; }
   elif [[ "$mode" == replay ]]; then unlock_state; exit 0; fi
-  # All arms respect pending execution claims, even if the original polling PID exited.
-  if watch_alive && ! session_cancelled "$(jq -r '.session' <<<"$STATE")"; then unlock_state; exit 0; fi
-  if [[ "$(jq '.pending.claim != null' <<<"$STATE")" == true ]]; then unlock_state; exit 0; fi
-  if [[ "$mode" != replay && "$(jq '.pending != null' <<<"$STATE")" == true ]]; then unlock_state; exit 0; fi
-  if (( $(jq -r '.round' <<<"$STATE") >= MAX_ROUNDS )) && [[ "$(jq '.pending == null' <<<"$STATE")" == true ]]; then unlock_state; exit 0; fi
-  if (( $(jq -r '.round' <<<"$STATE") >= MAX_ROUNDS )) && [[ "$mode" != replay ]]; then unlock_state; exit 0; fi
+  # Never steal an active watcher, claimed round, or exceed the cap.
+  if live_watch || ! jq -e --arg mode "$mode" --argjson cap "$MAX_ROUNDS" '
+      .pending.claim==null and (if .pending!=null then $mode=="replay" else .round<$cap end)
+    ' >/dev/null <<<"$STATE"; then unlock_state; exit 0; fi
   TOKEN=$(cat /proc/sys/kernel/random/uuid) || { unlock_state; exit 1; }
   pid=$$; start=$(proc_start "$pid") || { unlock_state; exit 1; }
   boot=$(cat /proc/sys/kernel/random/boot_id) || { unlock_state; exit 1; }
-  STATE=$(jq --arg token "$TOKEN" --arg pid "$pid" --arg start "$start" --arg boot "$boot" --arg session "$2" --arg cwd "$wd" \
-    '.watch={token:$token,pid:$pid,start:$start,boot:$boot}|.session=$session|.cwd=$cwd|.arm_ticket=null' <<<"$STATE") || { unlock_state; exit 1; }
+  STATE=$(jq --arg token "$TOKEN" --arg pid "$pid" --arg start "$start" --arg boot "$boot" --arg session "$2" --arg gen "$GENERATION" --arg cwd "$wd" \
+    '.watch={token:$token,pid:$pid,start:$start,boot:$boot}|.session=$session|.generation=$gen|.cwd=$cwd|.arm_ticket=null' <<<"$STATE") || { unlock_state; exit 1; }
   save_state || { unlock_state; exit 1; }
   unlock_state
   REPLAY=0; [[ "$mode" == replay ]] && REPLAY=1
   watch_loop
 }
 hook_mode() {
-  local input cmd event session cwd url action target output ticket
+  local input cmd event session cwd url action target output ticket id kind
   local watcher_re='pr-watch\.sh[[:space:]]+(start|rearm|ack)[[:space:]]+(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)([[:space:]]|$)'
   input=$(cat)
-  cmd=$(jq -er '.tool_input.command // ""' <<<"$input" 2>/dev/null) || exit 0
   event=$(jq -r '.hook_event_name // ""' <<<"$input")
   session=$(jq -r '.session_id // ""' <<<"$input")
+  [[ -n "$session" ]] || exit 0
+  case "$event" in
+    SessionStart)
+      [[ "$(jq -r '.source' <<<"$input")" == compact ]] || session_lifecycle "$session" start || exit 1
+      exit 0 ;;
+  esac
+  cmd=$(jq -er '.tool_input.command // ""' <<<"$input" 2>/dev/null) || exit 0
+  if [[ "$cmd" =~ (^|[[:space:]])gh[[:space:]]+pr[[:space:]]+create([[:space:]]|$) ]]; then kind=create
+  elif [[ "$cmd" =~ $watcher_re ]]; then kind=explicit; action=${BASH_REMATCH[1]}; target=${BASH_REMATCH[2]}
+  elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then kind=push
+  else exit 0; fi
+  id=$(jq -r '.tool_use_id // ""' <<<"$input")
+  if [[ "$event" == PreToolUse ]]; then
+    event_generation record "$session" "$id" || {
+      echo "PR-watch: no active lifecycle; reload hooks or resume the session before monitoring." >&2; exit 1; }
+    exit 0
+  fi
+  [[ "$event" == PostToolUse || "$event" == PostToolUseFailure ]] || exit 0
+  GENERATION=$(event_generation consume "$session" "$id") || exit 0
   cwd=$(jq -r '.cwd // "."' <<<"$input")
-  [[ -n "$session" ]] && ! session_cancelled "$session" || exit 0
   case "$event" in
     PostToolUse) output=$(jq -r '.tool_response | if type=="string" then . else (.stdout // "") end' <<<"$input") ;;
     PostToolUseFailure) output=$(jq -r '.error // "" | if type=="string" then . else "" end' <<<"$input") ;;
     *) exit 0 ;;
   esac
-  if [[ "$cmd" =~ (^|[[:space:]])gh[[:space:]]+pr[[:space:]]+create([[:space:]]|$) ]]; then
+  if [[ "$kind" == create ]]; then
     # A partial attachment failure may still create a PR; require a single returned URL.
     url=$(grep -oE 'https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*' <<<"$output" | sort -u)
-    parse_url "$url" || exit 0
+    if ! parse_url "$url"; then
+      [[ "$event" == PostToolUseFailure ]] || exit 0
+      echo "PR review watch: creation failed without a unique PR URL. Inspect the actual draft and start monitoring explicitly; do not guess the PR identity." >&2
+      exit 2
+    fi
     # Validate recovered identity and checkout before arming. The watch also validates every poll.
     if [[ "$event" == PostToolUseFailure ]]; then
       local recovered
@@ -557,9 +594,8 @@ hook_mode() {
         echo "PR review watch: recovered PR does not match the checkout; inspect and start explicitly." >&2; exit 2; }
     fi
     arm "$URL" "$session" "$cwd" new
-  elif [[ "$cmd" =~ $watcher_re ]]; then
+  elif [[ "$kind" == explicit ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
-    action=${BASH_REMATCH[1]}; target=${BASH_REMATCH[2]}
     # A delayed hook must present the one-time ticket from the successful command.
     ticket=$(sed -nE 's/^PR_WATCH_ARM ([a-f0-9-]{36})$/\1/p' <<<"$output")
     [[ "$ticket" =~ ^[a-f0-9-]{36}$ ]] || exit 0
@@ -567,7 +603,7 @@ hook_mode() {
     elif [[ "$action" == start ]]; then arm "$target" "$session" "$cwd" new "$ticket"
     else arm "$target" "$session" "$cwd" auto "$ticket"
     fi
-  elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then
+  elif [[ "$kind" == push ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     url=$(cd "$cwd" 2>/dev/null && GH_HOST=github.com timeout 25s gh pr view --json url,state --jq 'select(.state=="OPEN")|.url' 2>/dev/null) || exit 0
     [[ -n "$url" ]] && arm "$url" "$session" "$cwd" auto
@@ -583,7 +619,7 @@ case "${1:-}" in
     load_state "$([[ "$action" == start ]] && echo 1 || echo 0)" || { unlock_state; echo "No usable watcher state; use start or recover it." >&2; exit 1; }
     case "$action" in
       start)
-        if watch_alive && ! session_cancelled "$(jq -r '.session' <<<"$STATE")"; then
+        if live_watch; then
           unlock_state; echo "Already watching $URL."; exit 0
         fi
         [[ "$(jq '.pending != null' <<<"$STATE")" == false ]] || { unlock_state; echo "Pending round: use explicit recovery, not start." >&2; exit 1; }
@@ -591,7 +627,7 @@ case "${1:-}" in
         issue_ticket new || { unlock_state; exit 1; }
         echo "Watching $URL; existing round/feedback state preserved." ;;
       rearm)
-        if [[ "$(jq '.pending.claim != null' <<<"$STATE")" == true && "${3:-}" != --previous-handler-stopped ]]; then
+        if [[ "$(jq '.pending != null' <<<"$STATE")" == true && "${3:-}" != --previous-handler-stopped ]]; then
           unlock_state; echo "Recovery refused: confirm previous handler and workers stopped, then explicitly rearm with --previous-handler-stopped." >&2; exit 1
         fi
         # The recovery flag is an operator confirmation, never inferred from a PID or age.
@@ -621,11 +657,11 @@ case "${1:-}" in
     data=$(fetch) && valid_snapshot <<<"$data" 2>/dev/null || { echo "Incomplete GitHub snapshot" >&2; exit 1; }
     echo "state=$(jq -r '.data.repository.pullRequest.state' <<<"$data") pending_round=$(jq -r '.pending.round // "none"' <<<"$STATE")"
     if [[ "$(jq -r '.data.repository.pullRequest.state' <<<"$data")" == OPEN ]]; then
-      echo "head=$(jq -r '.data.repository.pullRequest.headRefOid' <<<"$data") approvals=$(approvals <<<"$data") pending_checks=$(pending <<<"$data") failing_checks=$(failing <<<"$data")"
-      new_items <<<"$data"
+      summary=$(snapshot_summary <<<"$data") || exit 1
+      jq -r --arg head "$(jq -r '.data.repository.pullRequest.headRefOid' <<<"$data")" '"head=\($head) approvals=\(.approvals) pending_checks=\(.pending) failing_checks=\(.failing)",.items' <<<"$summary"
     fi ;;
   kill-session)
-    cancel_session "${2:-}" || exit 1 ;;
+    session_lifecycle "${2:-}" end || exit 1 ;;
   status|prune)
     action=$1
     for d in "$STATE_ROOT"/*/; do
@@ -636,16 +672,16 @@ case "${1:-}" in
       if load_state; then
         case "$action" in
           status)
-            alive=no; watch_alive && ! session_cancelled "$(jq -r '.session' <<<"$STATE")" && alive=yes
+            alive=no; live_watch && alive=yes
             echo "$name round=$(jq -r '.round' <<<"$STATE") stopped=$(jq -r '.stopped' <<<"$STATE") running=$alive pending=$(jq -r '.pending.round // "none"' <<<"$STATE")" ;;
           prune)
             # Read outside the lock; remove only unchanged inactive state after confirmed closure.
-            if ! watch_alive; then
+            if ! live_watch; then
               before=$STATE
               unlock_state
               observed=$(timeout 25s gh pr view "$URL" --repo "github.com/$OWNER/$REPO" --json state --jq .state 2>/dev/null) || observed=""
               lock_state || { close_lock; continue; }
-              if [[ "$observed" == CLOSED || "$observed" == MERGED ]] && load_state && [[ "$STATE" == "$before" ]] && ! watch_alive; then
+              if [[ "$observed" == CLOSED || "$observed" == MERGED ]] && load_state && [[ "$STATE" == "$before" ]] && ! live_watch; then
                 remove_state || true
               fi
             fi ;;

@@ -159,6 +159,23 @@
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/guard-branch-pr-create.sh\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/pr-watch.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/pr-watch.sh\"",
+            "timeout": 10
           }
         ]
       }

@@ -39,6 +39,23 @@ fx() { jq -n --argjson s "$1" --arg b "$BRANCH" --arg sha "$SHA" --arg url "$URL
   if $s.overflowCI then .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo |= (.hasNextPage=true|.endCursor="cursor1") else . end |
   if $s.error then .errors=[{message:"partial data"}] else . end' ; }
 
+
+start_session() {
+  jq -nc --arg sid "$1" --arg source "${2:-startup}" '{session_id:$sid,hook_event_name:"SessionStart",source:$source}' |
+    PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK"
+}
+prepare_event() {
+  local payload=$1 sid id
+  sid=$(jq -r '.session_id' <<<"$payload")
+  if [[ ! -f "$CASE/state/.sessions/$(printf '%s' "$sid" | sha256sum | cut -d ' ' -f1)/generation" ]]; then
+    start_session "$sid" || return 1
+  fi
+  id=$(cat /proc/sys/kernel/random/uuid) || return 1
+  payload=$(jq --arg id "$id" '.tool_use_id=$id' <<<"$payload") || return 1
+  jq '.hook_event_name="PreToolUse"' <<<"$payload" | PR_WATCH_STATE_ROOT="$CASE/state" bash "$HOOK" || return 1
+  printf '%s\n' "$payload"
+}
+
 # run_case <name> <round> <seen JSON> <extra VAR=value...> -- <spec...>; sets OUT CODE SECS D CALLS
 run_case() {
   local name=$1 round=$2 seen=$3 i=0 t0; shift 3
@@ -55,6 +72,7 @@ run_case() {
   local input; input=$(jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg resp "$response" --arg event "$event" \
     '{tool_input:{command:$cmd},hook_event_name:$event,session_id:"test",cwd:$cwd}
       + (if $event=="PostToolUseFailure" then {error:$resp} else {tool_response:{stdout:$resp}} end)')
+  input=$(prepare_event "$input") || { echo "Fixture lifecycle preparation failed: $name"; exit 1; }
   t0=$(date +%s)
   OUT=$(
     export PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 \
@@ -78,7 +96,7 @@ claim_token() { jq -er '.pending.claim.token' "$D/state.json"; }
 ack_round() { local claim; claim=$(claim_token) || return 1; ACK_OUTPUT=$(state_cmd ack "$URL" "$1" "$claim"); }
 rearm_input() {
   local response=$1 sid=$2 cmd=$3
-  jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg response "$response" --arg sid "$sid" '{tool_input:{command:$cmd},tool_response:{stdout:$response},hook_event_name:"PostToolUse",session_id:$sid,cwd:$cwd}'
+  prepare_event "$(jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg response "$response" --arg sid "$sid" '{tool_input:{command:$cmd},tool_response:{stdout:$response},hook_event_name:"PostToolUse",session_id:$sid,cwd:$cwd}')"
 }
 run_hook() {
   OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$1" 2>&1); CODE=$?
@@ -232,6 +250,7 @@ expect "closed state removed" test ! -d "$D"
 run_case recovery 0 '[]' -- "{\"threads\":[$HUMAN]}"
 expect "round persisted for recovery" pending_has C1
 input=$(jq -nc --arg cmd "gh pr create --draft" --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:$cmd},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"duplicate",cwd:$cwd}')
+input=$(prepare_event "$input") || exit 1
 OUT=$(PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=1 bash "$HOOK" <<<"$input" 2>&1); CODE=$?
 expect "automatic arm does not replay pending feedback" test "$CODE" = 0 -a -z "$OUT"
 expect "automatic arm preserves round" round_is 1
@@ -278,6 +297,9 @@ expect "latest human change request prevents readiness" lacks "approvals and gre
 CMD="ls -la" run_case overlapping 0 '[]' -- '{}'
 input_a=$(jq -nc --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:"gh pr create --draft"},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"owner",cwd:$cwd}')
 input_b=$(jq -nc --arg cwd "$REPO" --arg url "$URL" '{tool_input:{command:"gh pr create --draft"},tool_response:{stdout:$url},hook_event_name:"PostToolUse",session_id:"other",cwd:$cwd}')
+input_a=$(prepare_event "$input_a") || exit 1
+input_b=$(prepare_event "$input_b") || exit 1
+delayed_b=$(prepare_event "$(jq 'del(.tool_use_id)' <<<"$input_b")") || exit 1
 PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=30 PR_WATCH_MAX_ARM=40 bash "$HOOK" <<<"$input_a" >"$CASE/owner.log" 2>&1 &
 owner_pid=$!
 token=""
@@ -301,7 +323,7 @@ expect "session end clears only ownership" jq -e '.watch==null and .round==0 and
 state_cmd start "$URL" >/dev/null
 jq --arg pid "$" --arg boot "$(cat /proc/sys/kernel/random/boot_id)" '.watch={pid:$pid,start:"0",boot:$boot,token:"stale"}' "$D/state.json" >"$CASE/stale.json" && mv "$CASE/stale.json" "$D/state.json"
 # A new session may recover, but a cancelled session's delayed hook is inert.
-run_hook "$input_b"
+run_hook "$delayed_b"
 expect "delayed hook from cancelled session ignored" test "$CODE" = 0 -a -z "$OUT"
 response=$(state_cmd rearm "$URL")
 input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
@@ -324,6 +346,18 @@ run_hook "$input"
 expect "fresh rearm can restart" has "nothing new"
 run_hook "$input"
 expect "consumed arm ticket cannot replay" test "$CODE" = 0 -a -z "$OUT"
+# The post hook has not started when the session ends; resume must reject its old tool ID.
+response=$(state_cmd rearm "$URL")
+old_event=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
+expect "end before delayed post" state_cmd kill-session fresh
+expect "resume same ID" start_session fresh resume
+run_hook "$old_event"
+expect "old lifecycle delayed hook ignored after resume" test "$CODE" = 0 -a -z "$OUT"
+response=$(state_cmd rearm "$URL")
+input=$(rearm_input "$response" fresh "bash $HOOK rearm $URL")
+expect "compaction keeps current lifecycle" start_session fresh compact
+run_hook "$input"
+expect "new lifecycle receives monitoring after compaction" has "nothing new"
 
 # A claimed round is not available to another handler, even though the watcher exited.
 run_case active-claim 0 '[]' -- "{\"threads\":[$HUMAN]}"
@@ -334,6 +368,16 @@ expect "session end cancels claim" state_cmd kill-session test
 expect "cancelled claim cannot mutate" refuses state_cmd claim "$URL" 1 "$old_claim"
 expect "cancelled claim cannot ack" refuses state_cmd ack "$URL" 1 "$old_claim"
 expect "cancelled pending item retained" pending_has C1
+# Resuming a conversation rotates lifecycle, but never authorizes its stale claim.
+expect "resume same session succeeds" start_session test resume
+expect "old claim still refused after resume" refuses state_cmd claim "$URL" 1 "$old_claim"
+expect "old acknowledgement refused after resume" refuses state_cmd ack "$URL" 1 "$old_claim"
+response=$(state_cmd rearm "$URL" --previous-handler-stopped)
+input=$(rearm_input "$response" test "bash $HOOK rearm $URL --previous-handler-stopped")
+run_hook "$input"
+expect "resumed conversation can recover pending round" has "round 1/6"
+expect "resumed round claim differs" test "$(claim_token)" != "$old_claim"
+expect "resumed claim can acknowledge" ack_round 1
 
 # Cancellation is constant work, independent of the number of contended PR locks.
 mkdir -p "$CASE/state/.locks" "$CASE/state/acme_widgets_778"
@@ -357,6 +401,10 @@ CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="Exit code 1: created $
 expect "partial creation with wrong head refused" has "recovered PR does not match"
 CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="Exit code 1: attachment upload failed" run_case partial-create-no-url none '[]' -- '{}'
 expect "missing recovery URL is explicit, not silent" has "without a unique PR URL"
+expect "missing URL returns wake status" test "$CODE" = 2
+CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="Exit 1: $URL https://github.com/acme/widgets/pull/778" run_case partial-create-ambiguous none '[]' -- '{}'
+expect "ambiguous URL also warns" has "without a unique PR URL"
+expect "ambiguous recovery does not query GitHub" test "$CALLS" = 0
 
 run_case overflow-diagnostic 0 '[]' PR_WATCH_QUIET=1 -- '{"overflow":"comments"}'
 expect "overflow identifies connection" has "pagination incomplete: comments"
