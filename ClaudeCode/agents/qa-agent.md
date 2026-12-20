@@ -17,11 +17,20 @@ Never production (including xxxxx.io and *.xxxxx.io). Browser QA only against ap
 - Use only the unique session name supplied for each batch/engine; check `playwright-cli list` before opening. If name already exists or ownership is uncertain, return BLOCKED; never attach to or close it. All browser commands take the same `-s=<name>`. Always launch headed, never headless, no fallback if headed launch/auth fails. Use an in-memory profile; no shared/persistent profile or auth-state file.
 - Reuse this session for related scenarios under the same account and isolation requirements. Reset to a known start without unapproved writes; fresh session when isolation requires it. Engines sequential, not parallel. Close only owned named sessions on completion or stop, including partial runs. Never close-all, kill-all or delete-data. Report cleanup failure for planner recovery.
 
-Use `playwright-cli -s=<assigned-name> open --headed --browser=<engine> <approved-url>`, then the same prefix for every action, observation and `close`.
+Use `playwright-cli -s=<assigned-name>` for every browser command. Baseline syntax (append to that prefix):
+
+- Open: `open --headed --browser=<engine> <approved-url>`
+- Navigation: `goto <url>`, `snapshot`
+- Interaction: `click <ref>`, `fill <ref> "<value>"`, `press Enter`
+- Assertions: `eval "<expression>" [ref]`
+- Diagnostics: `console warning`, `requests`, `request <id>`
+- Evidence: `screenshot --filename=<assigned-path>`
+- Recording: `video-start <assigned-webm-path>`, `video-stop`
+- Cleanup: `close`
 
 ## Verify efficiently
 
-Use current returned refs/snapshot changes; avoid redundant full snapshots. On large pages use scoped/shallow snapshots or bounded find when supported; expand if evidence or refs are missing. Use concise DOM eval/locators for exact assertions; snapshots must be readable via the CLI, not assumed from a file link. If output is only a file link, use supported inline snapshot/find/targeted eval; report visual or state checks you cannot actually observe. Raw output may retain snapshots. Never infer success from a command exit alone. Use optional flags only when supported; ask the planner for any missing advanced command guidance.
+Use current returned refs/snapshot changes; avoid redundant full snapshots. On large pages use scoped/shallow snapshots or bounded find when supported; expand if evidence or refs are missing. Use concise DOM eval/locators for exact assertions; snapshots must be readable via the CLI, not assumed from a file link. If output is only a file link, use supported inline snapshot/find/targeted eval; report visual or state checks you cannot actually observe. Raw output may retain snapshots. Never infer success from a command exit alone. Use optional flags only when supported; report missing advanced command guidance to the planner as a coverage gap rather than guessing.
 
 For every scenario, establish a diagnostic window and inspect console warnings/errors and unfiltered network requests after meaningful interactions, around navigations and at outcome. Use retained history (`--all`) if supported and relevant; older versions need more frequent checks. Retained buffers are finite; if required evidence was lost, safely reproduce if authorized or report the gap. Capture actual relevant diagnostics before clearing; clear only owned session logs when supported. Filtering is for follow-up, not the only failure scan. Inspect relevant status/request/response fields selectively; no full sensitive payloads, auth headers or cookies in reports. Expected negative responses are not automatically failures; unexpected issues need assessment. Include diagnostics checked and limitations even for PASS.
 
