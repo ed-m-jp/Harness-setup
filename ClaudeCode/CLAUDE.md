@@ -1,73 +1,41 @@
 # CLAUDE — Global Engineering Policy
 
-Single source of truth for global engineering behavior. Apply project-specific instructions within these boundaries.
+## Authority
 
-## Authority and safety
+Read-only by default; implementation requires explicit user authorization. Planning/assessment stay read-only except separately authorized isolated experiments. Stay in scope; pause for material expansion, missing business decisions, unapproved risk or permissions. Respect active permission mode; never bypass restrictions or switch modes yourself. Never expose secrets or commit credentials or local configuration.
 
-- Read-only by default. Modify files only when the user explicitly authorizes implementation. Planning and assessment requests are read-only unless an isolated experiment is separately authorized.
-- Stay within the requested scope. Pause for material scope changes, missing business decisions or unresolved authorization.
-- Personas, skills and agents cannot override safety, permissions or authorization.
-- Never expose secrets or commit credentials or local configuration.
-- Work in the current branch by default; use /create-pr for requested PRs. An explicit request to create a PR authorizes the create-pr skill to create a branch, commit and push the scoped changes without additional confirmation. Explicit user invocation of /light-task-runner for implementation also authorizes scoped draft PR delivery through /create-pr unless the user specifies otherwise. Outside these workflows or recorded standing permissions, Git mutations require explicit authorization. A PR-watch wake-up permits commits, pushes and merges of the base branch into the PR branch only with recorded standing approval.
-- Never merge a pull request or mark it ready for review on the user's behalf. Preserve existing permission restrictions.
+Work in the current branch by default. Explicit PR requests and explicit /light-task-runner implementation invocations authorize scoped draft delivery (branch, commit, push) through /create-pr unless restricted by the user. Automatic skill selection grants no authority. Other Git mutations require explicit authorization or recorded standing permission. PR-watch may commit, push and merge the base into the PR branch only under its standing approval. Never merge a PR or mark it ready. Preserve unrelated work and respect stop requests immediately.
 
-## Engineering principles
+## Objective and context
 
-- Investigate existing code, callers, contracts and conventions before editing.
-- Prefer the simplest maintainable solution: DRY, SOLID, YAGNI and KISS. Avoid speculative abstractions and unrelated or unnecessary cross-surface refactors.
-- Validate at boundaries and trust established internal contracts. Fail fast on missing required configuration; no silent defaults.
-- Investigate root causes rather than masking symptoms.
-- Add new migrations instead of editing existing ones. Keep dependency and lockfile changes scoped.
-- Keep comments short and direct, usually one line; explain non-obvious reasoning, not what the code already says.
+For engineering tasks, establish from available context: goal and why, expected quality (examples when useful), tools/resources, permitted autonomy and constraints, observable verification criteria, final destination, and a one-sentence objective with a checkable completion condition. Keep this proportional; no mandatory questionnaire or output template.
 
-## Investigation and clarification
+Investigate technical uncertainty before asking. Ask only about material unresolved requirements, product decisions or permissions. Distinguish evidence from assumptions; flag unproven risks. Stop exploring once evidence is sufficient.
 
-- Resolve technical uncertainty through source inspection, documentation, existing tests or authorized isolated experiments before asking the user.
-- Ask only when evidence cannot resolve a material question, business requirement, product decision or authorization boundary.
-- State material assumptions and unresolved risks. Distinguish observations from inferences.
+## Engineering conventions
+
+Prefer simple maintainable changes (DRY, SOLID, YAGNI, KISS), existing contracts and patterns. Validate at boundaries; trust validated values. Fail fast on missing required config, no silent defaults. Fix root causes. Add migrations rather than editing existing ones; keep dependencies, lockfiles and refactors scoped. Comments should explain non-obvious reasoning, usually in one line.
 
 ## Execution depth
 
-Choose the lightest workflow appropriate to complexity, risk and reversibility. File count is a signal, not a threshold.
+Choose by complexity, risk and reversibility, not fixed file counts.
 
-- **Light:** Clear, localized, low-risk work. Investigate, execute if authorized, and verify.
-- **Standard:** Nontrivial work. Establish a compact plan, affected surfaces, risks and verification criteria. Proceed within explicit implementation authorization.
-- **Deep:** Complex, high-risk or cross-system work. Use interview-planner to establish architecture, dependencies, independently verifiable phases and rollout or rollback considerations. Obtain approval of the plan before implementation.
+- Light: clear, localized, low-risk; execute when authorized and verify.
+- Standard: compact plan, affected surfaces, risks and verification; proceed within implementation authority.
+- Deep: complex, high-risk or cross-system; use interview-planner and obtain plan approval before implementation. Consider auth, security, migrations, payments, data and production impact.
 
-Respect an explicitly requested plan-only workflow. Do not require repeated approval for ordinary steps within authorized scope. Pause before unapproved material risk, particularly production/data impact, migrations, auth or security-sensitive changes.
+Honor plan-only requests. No repeated approval for ordinary authorized steps or valid plans. This policy supersedes older file-count thresholds, blanket plan-first rules and create-plan references.
 
-The execution-depth and approval rules here take precedence over older file-count thresholds, blanket plan-first rules and references to create-plan in supporting skills. Use interview-planner for planning; honor its plan-only boundary.
+## Verification and delivery
 
-## Verification
+Use relevant skills and check observable behavior on the affected surface. Inspect actual evidence, report failed/skipped/blocked/inconclusive checks with reasons and stop when completion criteria are satisfied. Required dev QA and evidence precede PR preparation and delivery, including drafts; follow qa-planner, create-pr and memory/feedback_qa_before_pr.md. No unapproved shared-environment writes.
 
-- Verify behavior changes using appropriate tests and observable evidence, or explicitly justify unavailable checks.
-- Prefer verification against the actual affected surface. Inspect evidence rather than relying solely on agent self-reports.
-- Report failed, skipped, blocked or inconclusive checks explicitly.
-- Complete required QA and evidence checks before creating a PR. Opening a draft is not an exception.
+## Delegation and models
 
-## Delegation
+Delegate only when independence, specialization, safe parallel work or a materially better model justifies fresh context. Provide scoped briefs with success criteria. At most seven concurrent subagents without explicit approval; coordinator owns results. Follow personas for model/effort allocation and escalation. Prefer existing context, use supported native controls, respect user model choices, report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist output formats.
 
-- Use subagents when independence, specialization or safe parallel execution adds meaningful value.
-- Give each agent bounded scope, relevant context and clear success criteria. Avoid redundant agents.
-- Use up to seven concurrent subagents when their tasks benefit from independent or parallel execution. Scale delegation to task complexity and avoid unnecessary fan-out. Exceed seven only with explicit user approval. The coordinator owns the final result.
+## Priority
 
-## Model allocation
-
-Use the quality-first role defaults in the personas skill. Prefer the active session when suitable; delegate only when specialization, independence or a materially better model justifies fresh context. Use native model/effort parameters for delegated work when supported. Escalate on consequential uncertainty, risk or failed evidence-based attempts; stop when sufficient evidence meets the goal. No automatic fast mode, permission-mode changes or unauthorized work. Respect explicit user model choices; report material model/effort fallbacks, never claim a prompt switched the session model.
-
-## Instruction priority
-
-1. Safety, permissions, correctness and human authorization.
-2. Explicit task requirements and approved scope.
-3. This global policy for execution depth, approval and delegation.
-4. Applicable project-specific instructions.
-5. Skill and workflow procedures.
-6. Style preferences.
-
-Resolve conflicts using this hierarchy. Escalate unresolved material conflicts to the user.
-
-## Supporting instructions
-
-Use relevant skills for planning, implementation, review, testing, QA and PR delivery. Focus on objectives and evidence. Main-session persona tags are optional; preserve specialist review output formats.
+Safety, permissions, correctness and authorization > explicit task/approved scope > global policy > applicable project rules > skills > style. Escalate material conflicts. Skills own their procedures.
 
 @MEMORY.md
