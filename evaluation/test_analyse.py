@@ -43,6 +43,47 @@ class AuditTest(unittest.TestCase):
             self.assertEqual(report['scan']['duplicate_assistant_rows'], 2)
             self.assertNotIn('secret', json.dumps(report))
 
+    def test_cross_role_usage_is_ambiguous_regardless_of_winning_snapshot(self):
+        for parent_final in (True, False):
+            with self.subTest(parent_final=parent_final), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                parent = assistant('shared', {'input_tokens': 10, 'output_tokens': 3}, final=parent_final)
+                child = assistant('shared', {'input_tokens': 20, 'output_tokens': 5}, final=not parent_final)
+                write(root / 'a.jsonl', parent, assistant('p', {'input_tokens': 2}))
+                write(root / 'a/subagents/agent-x.jsonl', child, assistant('c', {'input_tokens': 4}))
+                write(root / 'z-fork.jsonl', parent)
+                report = analyse(root)
+                groups = {g['role']: g for g in report['groups']}
+                self.assertEqual(groups['ambiguous']['responses'], 1)
+                self.assertEqual(groups['ambiguous']['observed_tokens']['input_tokens'], 10 if parent_final else 20)
+                self.assertEqual(groups['ambiguous']['observed_tokens']['output_tokens'], 3 if parent_final else 5)
+                self.assertEqual(groups['parent']['observed_tokens']['input_tokens'], 2)
+                self.assertEqual(groups['subagent']['observed_tokens']['input_tokens'], 4)
+                self.assertGreater(report['scan']['cross_role_duplicate_rows'], 0)
+
+    def test_later_tool_snapshots_fill_missing_metadata(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            read_args = {'file_path': '/private/file', 'offset': 1, 'limit': 4}
+            write(root / 'a.jsonl',
+                  assistant('m1', {}, final=False, content=[
+                      {'type': 'tool_use', 'id': 't1'},
+                      {'type': 'tool_use', 'id': 't2', 'name': 'Read', 'input': {'file_path': read_args['file_path']}},
+                      {'type': 'tool_use', 'id': 't3', 'name': 'Read'}]),
+                  assistant('m1', {}, content=[
+                      {'type': 'tool_use', 'id': 't1', 'name': 'Agent'},
+                      {'type': 'tool_use', 'id': 't2', 'input': {'offset': 1, 'limit': 4}},
+                      {'type': 'tool_use', 'id': 't3', 'input': read_args}]),
+                  assistant('m2', {}, content=[
+                      {'type': 'tool_use', 'id': 't1'},
+                      {'type': 'tool_use', 'id': 't2'},
+                      {'type': 'tool_use', 'id': 't3', 'name': 'Read', 'input': read_args}]))
+            report = analyse(root)
+            self.assertEqual(report['unique_tool_calls'], 3)
+            self.assertEqual(report['delegation_tool_calls'], 1)
+            self.assertEqual(report['repeated_exact_read_calls'], 1)
+            self.assertNotIn('/private/file', json.dumps(report))
+
     def test_time_window_unknown_and_bad_rows(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

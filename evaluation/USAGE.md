@@ -39,12 +39,12 @@ The collector reads parent JSONL transcripts directly in that directory and matc
 ### Read the output
 
 - scan: number of files and lines scanned, duplicate or unidentified records, and parse/read failures. File and line counts include records outside a date filter; they are not session counts within the window.
-- groups: observed assistant message usage grouped by model and parent/subagent role. Counts and token totals are derived from deduplicated transcript snapshots, not provider invoices. Missing fields remain null or are counted in missing_values; partial sums are not full totals.
-- unique_tool_calls and delegation_tool_calls: observed unique tool-call IDs and Agent/Task calls, not the number of successfully completed operations or spawned agents.
+- groups: observed assistant message usage grouped by model and parent/subagent/ambiguous role. Conflicting parent/subagent attribution is assigned to the ambiguous group once; include it in total usage but not in either role's overhead. Counts and token totals are derived from deduplicated transcript snapshots, not provider invoices. Missing fields remain null or are counted in missing_values; partial sums are not full totals.
+- unique_tool_calls and delegation_tool_calls: observed unique tool-call IDs and Agent/Task calls, not the number of successfully completed operations or spawned agents. Later snapshots can fill missing tool names and Read arguments without adding another call; conflicting known fields keep the first observation.
 - repeated_exact_read_calls: repeated Read arguments within a transcript. A lead for investigating redundant reads, not proof of waste.
 - observed_compaction_boundaries: identifiable recorded boundaries, not a guarantee of total compactions.
 
-Date filters select records, not complete sessions. Forked/cross-role duplicates and incomplete records can affect attribution. A report cannot establish task success, latency, price, exact harness revision or comparative improvement. Do not compare differently sized or differently scoped workloads as if they were equivalent. Keep aggregates private unless sharing is authorized.
+Date filters select records, not complete sessions. Forked records and incomplete metadata still limit attribution; cross-role conflicts are explicitly separated. A report cannot establish task success, latency, price, exact harness revision or comparative improvement. Do not compare differently sized or differently scoped workloads as if they were equivalent. Keep aggregates private unless sharing is authorized.
 
 ## 3. Run the qualitative audit
 

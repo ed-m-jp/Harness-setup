@@ -44,6 +44,7 @@ def transcript_files(root):
 def analyse(root, since=None, until=None):
     counts = Counter()
     events, tools, compactions = {}, {}, set()
+    ambiguous_roles = set()
     for path, child in transcript_files(root):
         counts['subagent_files' if child else 'parent_files'] += 1
         try:
@@ -86,6 +87,7 @@ def analyse(root, since=None, until=None):
                             counts['duplicate_assistant_rows'] += 1
                             if old[1] != role:
                                 counts['cross_role_duplicate_rows'] += 1
+                                ambiguous_roles.add(mid)
                         if old is None or rank >= old[0]:
                             events[mid] = (rank, role, model_name(msg.get('model')), vals)
                     else:
@@ -99,19 +101,25 @@ def analyse(root, since=None, until=None):
                         if not isinstance(tid, str) or not tid:
                             counts['unidentified_tool_calls'] += 1
                             continue
-                        if tid in tools:
-                            continue
-                        name = block.get('name')
+                        # Preserve the first transcript location and known metadata;
+                        # later snapshots can fill missing fields without another call.
+                        first_path, name, args = tools.get(tid, (path, None, {}))
+                        incoming_name = block.get('name')
+                        if name is None and isinstance(incoming_name, str) and incoming_name:
+                            name = incoming_name
                         inp = objects(block.get('input'))
-                        key = None
-                        if name == 'Read' and isinstance(inp.get('file_path'), str):
-                            # Exact same argument range within one transcript, not proof of waste.
-                            key = (path, inp['file_path'], str(inp.get('offset')), str(inp.get('limit')))
-                        tools[tid] = (name in ('Agent', 'Task'), key)
+                        if isinstance(inp.get('file_path'), str) and inp['file_path']:
+                            args.setdefault('file_path', inp['file_path'])
+                        for field in ('offset', 'limit'):
+                            if type(inp.get(field)) is int:
+                                args.setdefault(field, inp[field])
+                        tools[tid] = (first_path, name, args)
         except OSError:
             counts['unreadable_files'] += 1
     groups = defaultdict(list)
-    for rank, role, model, vals in events.values():
+    for mid, (rank, role, model, vals) in events.items():
+        if mid in ambiguous_roles:
+            role = 'ambiguous'
         groups[(role, model)].append((rank[0], vals))
     result = []
     for (role, model), rows in sorted(groups.items()):
@@ -120,14 +128,17 @@ def analyse(root, since=None, until=None):
                        'without_final_stop': sum(not final for final, _ in rows),
                        'observed_tokens': {k: sum(v) if v else None for k, v in observed.items()},
                        'missing_values': {k: len(rows) - len(v) for k, v in observed.items()}})
-    reads = Counter(key for _, key in tools.values() if key is not None)
+    # Exact same argument range within one transcript, not proof of waste.
+    reads = Counter((path, args['file_path'], str(args.get('offset')), str(args.get('limit')))
+                    for path, name, args in tools.values() if name == 'Read' and 'file_path' in args)
     return {'scan': dict(sorted(counts.items())), 'groups': result,
-            'unique_tool_calls': len(tools), 'delegation_tool_calls': sum(a for a, _ in tools.values()),
+            'unique_tool_calls': len(tools), 'delegation_tool_calls': sum(name in ('Agent', 'Task') for _, name, _ in tools.values()),
             'repeated_exact_read_calls': sum(n - 1 for n in reads.values()),
             'observed_compaction_boundaries': len(compactions),
             'limitations': ['Observed transcript snapshots, not billing totals; output may be incomplete even with a stop reason.',
                             'Missing usage is not zero. Forks/streaming deduplicated by message and tool IDs across the selected scope.',
-                            'Role attribution follows transcript location/sidechain flag; cross-role duplicates are reported.',
+                            'Role attribution follows transcript location/sidechain flag; conflicting roles are grouped as ambiguous, counted once.',
+                            'Tool snapshots fill missing metadata only; conflicting known values retain the first observation.',
                             'No cost, active duration, correctness, harness revision, retries or causal savings inferred.']}
 
 
