@@ -5,64 +5,40 @@ description: Investigate requirements and produce evidence-driven plans with che
 
 # Interview Planner
 
-## Boundaries
+Own the plan, not implementation. Follow global authority and depth; Plan Mode optional, active permissions apply. No production source edits, branches, commits or PRs. Deep plans require approval before implementation outside this skill.
 
-Follow the global execution-depth, authorization and delegation policy. Plan Mode is optional; respect active permissions without switching modes or bypassing restrictions.
+## 1. Establish the goal
 
-Own the plan, not the implementation. No production source edits, branches, commits or PRs. Only run separately authorized, permitted isolated experiments. Deep plans require approval before implementation outside this skill.
+Use the global objective/context requirements. Read the task, ticket, docs, existing plans and conversation. Define a checkable overall completion condition covering required acceptance criteria and evidence. Refine with investigation; never silently weaken it.
 
-## 1. Establish requirements and goal
+## 2. Resolve uncertainty
 
-Read the task, ticket, relevant docs, existing plans and conversation. Establish the intended outcome, acceptance criteria, constraints and exclusions.
+Inspect relevant code, callers, contracts, tests, patterns, dependencies and affected surfaces. Separate verified facts from assumptions. Delegate only when independent investigation or specialist expertise materially improves the plan; prefer direct investigation otherwise.
 
-Define a checkable overall completion condition: what must be true and what evidence will prove it. Include required acceptance criteria and verification gates. Refine it as investigation resolves uncertainty; never silently weaken it to declare success.
+For consequential technical unknowns, design the smallest experiment. Run only with separate authorization and permission, in scratch space outside production source, safe inputs and no production side effects. Record results, limitations and conclusions; otherwise propose it and mark unverified. Never ship prototype code as-is.
 
-## 2. Investigate and resolve uncertainty
-
-Trace relevant code, callers, contracts, tests, conventions and dependencies. Identify affected surfaces, reusable patterns, risks and validation paths. Separate verified facts from assumptions. Delegate only when independent investigation or specialist expertise materially improves the plan. Prefer direct investigation otherwise.
-
-Resolve technical questions from existing evidence before asking. For consequential unknowns, design the smallest experiment. Run it only with separate authorization and permission, in scratch space outside production source, with safe inputs and no production side effects. Record results, limitations and conclusions; otherwise propose it and mark the decision unverified. Never ship prototype code as-is.
-
-Ask only about unresolved material requirements, product decisions, preferences or authorization. Use compact AskUserQuestion batches when available, otherwise ask directly. Skip the interview when requirements are clear; investigate repo details yourself.
+Ask only about material unresolved requirements, product decisions, preferences or authorization. Use compact AskUserQuestion batches when available; otherwise ask directly. Skip the interview when context suffices.
 
 Stop investigating once sufficient evidence supports the approach, material uncertainties are resolved or explicitly flagged, and completion criteria are verifiable.
 
-## 3. Choose an approach and depth
+## 3. Choose approach and depth
 
-Recommend the simplest maintainable approach consistent with existing architecture. Compare alternatives only for consequential trade-offs in correctness, maintenance, performance, cost or reversibility. Explain the choice with evidence.
+Recommend the simplest maintainable approach consistent with existing architecture. Compare alternatives only for consequential correctness, maintenance, performance, cost or reversibility trade-offs; explain the choice with evidence.
 
-Follow global Light / Standard / Deep policy, not file-count thresholds:
+Follow global Light/Standard/Deep policy. Light: brief outline if requested. Standard: affected surfaces, sequence, risks and verification. Deep: architecture, dependencies, verifiable phases, failure modes, rollout and rollback. Increase depth for material auth, payment, permission, migration, deletion, concurrency, infrastructure or public-contract risks.
 
-- Light: brief outline when requested.
-- Standard: objective, affected surfaces, sequence, risks and verification.
-- Deep: architecture, dependencies, verifiable phases, failure modes, rollout and rollback.
+## 4. Plan phases and verification
 
-Increase depth for material auth, payment, permission, migration, deletion, concurrency, infrastructure or public-contract risks.
+Use meaningful phases for medium-to-large work; each contributes to the overall completion condition. For each specify objective/outcome, implementation steps, prerequisites/dependencies, expected write scope, observable acceptance criteria, verification commands/scenarios and pass conditions, completion gate/evidence, relevant risks and rollback.
 
-## 4. Plan verifiable phases
+Expected write scope guides execution, not rigid allowlists; flag overlapping parallel writes and coordinate or sequence them. Allow justified adjustments within approved scope; escalate expansion.
 
-Use meaningful phases for medium-to-large changes. Each contributes to the overall completion condition. Specify:
+Split PRs only for better reviewability, verification, safe delivery or rollback. Multiple phases may share one PR. Identify PR IDs, phase mapping, landing order, branch dependencies, independent work and integration requirements; keep intermediate states safe, compatible and independently verifiable.
 
-- Objective, expected outcome and implementation steps.
-- Prerequisites, dependencies and expected write scope (files/modules).
-- Observable acceptance criteria, verification commands/scenarios and pass conditions.
-- Completion gate: required evidence and conditions to proceed.
-- Relevant risks and rollback.
+Choose relevant unit, feature, integration, negative/failure and live API/browser/job/CLI checks; security, migration and compatibility checks as applicable. For material performance risks, define metric, pre-change baseline, probe and failure threshold. Apply QA-before-PR to each PR. State evidence gaps; planned checks are not passed checks.
 
-Expected write scopes guide execution, not rigid allowlists. Flag overlapping parallel writes; coordinate or sequence them. Allow justified adjustments within approved scope; escalate material expansion.
+## 5. Deliver and stop
 
-Split into PRs only when it improves reviewability, verification, safe delivery or rollback. Multiple phases may share a PR. Identify PR IDs, phase mapping, landing order, branch dependencies, independent work and integration requirements. Keep intermediate states safe, compatible and independently verifiable.
+Use permitted plan file mechanism or explicitly authorized artifact; otherwise present in chat. Do not write repo files just to persist a plan. Include overall completion condition, recommended approach, phases, dependencies, verification gates, acceptance criteria, unresolved risks and unproven assumptions. For multiple PRs include landing sequence and human review/merge gates.
 
-## 5. Plan verification
-
-Choose relevant unit, feature, integration, negative and failure checks; live API, browser, job or CLI scenarios with observable pass conditions; security, migration and compatibility checks as applicable.
-
-For material performance risks, specify metric, pre-change baseline, probe and failure threshold. Apply QA-before-PR to each PR. State unavailable checks and evidence gaps; planned checks are not passed checks.
-
-## 6. Deliver and stop
-
-Use the permitted plan file mechanism or an explicitly authorized artifact; otherwise present the plan in chat. Do not write repo files just to persist it.
-
-Include the overall completion condition, recommended approach, phases, dependencies, acceptance criteria, verification gates, unresolved risks and unproven assumptions. For multiple PRs, include landing sequence and human review/merge gates.
-
-Keep the plan proportional. Stop after delivery; refine on request, never transition directly to implementation.
+Keep proportional; stop after delivery. Refine on request, never transition directly to implementation.
