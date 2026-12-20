@@ -1,31 +1,10 @@
 # Advanced browser interactions
 
-Read only when needed. Use the assigned named session in every browser command; examples below retain familiar command names but replace any default/example session with your owned one. QA is headed, sequential and limited to approved actions. Check installed CLI support first. Never install, attach to a personal profile, persist credentials, dump secret storage, use broad cleanup or run arbitrary code during QA. Explicit authorization and tool permissions still apply.
+Read only when needed. Use the assigned session prefix for all commands. Optional features require installed-version support. Follow SKILL.md and the applicable QA agent permissions; examples are not authorization.
 
-### Core
+### Additional interactions
 
-```bash
-playwright-cli -s=task-01 open --headed              # open the browser
-playwright-cli -s=task-01 open --headed https://example.com/  # open and navigate
-playwright-cli -s=task-01 goto https://playwright.dev
-playwright-cli -s=task-01 type "search query"
-playwright-cli -s=task-01 click e3
-playwright-cli -s=task-01 dblclick e7
-playwright-cli -s=task-01 fill e5 "user@example.com" --submit   # --submit presses Enter after filling
-playwright-cli -s=task-01 drag e2 e8
-playwright-cli -s=task-01 drop e4 --path=./image.png            # or --data="text/plain=hello world"
-playwright-cli -s=task-01 hover e4
-playwright-cli -s=task-01 select e9 "option-value"
-playwright-cli -s=task-01 upload ./document.pdf
-playwright-cli -s=task-01 check e12
-playwright-cli -s=task-01 uncheck e12
-playwright-cli -s=task-01 snapshot
-playwright-cli -s=task-01 eval "document.title"
-playwright-cli -s=task-01 eval "el => el.getAttribute('data-testid')" e5   # read attrs not in the snapshot
-playwright-cli -s=task-01 dialog-accept                         # or dialog-accept "text" / dialog-dismiss
-playwright-cli -s=task-01 resize 1920 1080
-playwright-cli -s=task-01 close
-```
+With the assigned session prefix: `type`, `dblclick`, `drag`, `drop` (path/data), `hover`, `upload`, `dialog-accept` / `dialog-dismiss`, `resize`. Consult installed command help for arguments; basic actions are in `SKILL.md`.
 
 ### Navigation / Keyboard / Mouse
 
@@ -41,7 +20,6 @@ playwright-cli -s=task-01 mousewheel 0 100
 ### Save as
 
 ```bash
-playwright-cli -s=task-01 screenshot --filename=page.png  # screenshot e5 --filename=element.png
 playwright-cli -s=task-01 pdf --filename=page.pdf
 ```
 
@@ -61,7 +39,7 @@ playwright-cli -s=task-01 state-save auth.json       # save cookies + storage (o
 playwright-cli -s=task-01 state-load auth.json       # restore, to skip login
 
 playwright-cli -s=task-01 cookie-list                # --domain=example.com
-playwright-cli -s=task-01 cookie-get session_id      # cookie-set <name> <value> [--domain= --httpOnly --secure] / cookie-delete / cookie-clear
+playwright-cli -s=task-01 cookie-get <non-sensitive-name>  # cookie-set/delete/clear only if explicitly authorized
 playwright-cli -s=task-01 localstorage-list          # localstorage-get/set/delete/clear <key> [value]
 playwright-cli -s=task-01 sessionstorage-list        # sessionstorage-get/set/delete/clear <key> [value]
 ```
