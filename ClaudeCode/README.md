@@ -199,6 +199,15 @@ Before the first sync, review every deletion and back up any remote-only work. D
 
 The script runs `composer install` when `composer.lock` changes and `npm install` in configured directories when their package files change. It lists newly synced files in `database/migrations/` for you to review and leaves migrations for you to run. Rsync exit 23 or 24 means some files failed to transfer or vanished during the run; devsync returns that nonzero status immediately, without dependency installation or migration reporting. Block affected QA. Review the reported paths. If permissions caused the errors, correct the ownership of the affected paths in the dev checkout, then preview and retry.
 
+After a failed or interrupted transfer or dependency install, preserve the printed install plan. Already transferred manifests may disappear from the next preview even though installation did not run. For the same approved target and scope, verify the intended manifests and reconcile unconfirmed installs using `--reconcile-dependencies TARGET` in both the reviewed dry run and the actual retry, retaining any original build options. Devsync currently supports the existing root Composer and configured npm integrations; for example, if both root installs are pending:
+
+```bash
+devsync -n --reconcile-dependencies composer --reconcile-dependencies npm:.
+devsync --reconcile-dependencies composer --reconcile-dependencies npm:.
+```
+
+Use only the required targets. Repeat the flag for each pending configured npm directory (`npm:DIR`, `.` for root). Unknown targets are rejected; there is no arbitrary remote command or new dependency-manager framework. A successful deployment requires the transfer and all required installs to complete. Recovery is explicit: callers must carry forward pending installs; there is no persistent tracker. If the previous plan is unavailable, resolve the uncertainty before QA. For other stacks, use the project's authorized dependency reconciliation procedure.
+
 For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into `~/.claude/skills/devsync/`. Then use `/devsync` to run the dry-run and sync workflow.
 
 ## Other files in this setup
