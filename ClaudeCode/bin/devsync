@@ -6,13 +6,24 @@ die() { printf 'devsync: %s\n' "$*" >&2; exit 1; }
 
 dry=0
 no_build=0
+recover_php=0
+recover_npm=()
 builds=()
 while (( $# )); do
   case $1 in
     -n|--dry-run) dry=1 ;;
     --no-build) no_build=1 ;;
+    --reconcile-dependencies)
+      (( $# >= 2 )) || die 'Specify a supported dependency target after --reconcile-dependencies.'
+      case $2 in
+        composer) recover_php=1 ;;
+        npm:*) recover_npm+=("${2#npm:}") ;;
+        *) die "Unsupported dependency recovery target: $2" ;;
+      esac
+      shift ;;
     -h|--help)
-      echo 'Usage: devsync [-n|--dry-run] [--no-build] [BUILD ...]'
+      echo 'Usage: devsync [-n|--dry-run] [--no-build] [--reconcile-dependencies TARGET]... [BUILD ...]'
+      echo 'Supported recovery targets: composer (root), npm:DIR (configured NPM_DIRS; use npm:. for root).'
       exit 0 ;;
     -*) die "Unknown option: $1" ;;
     *) builds+=("$1") ;;
@@ -70,6 +81,17 @@ for path in "${SCOPE[@]}"; do
 done
 for path in "${NPM_DIRS[@]}"; do
   [[ $path == . ]] || relative_path "$path" || die "Invalid NPM_DIRS path: $path"
+done
+if (( recover_php )); then
+  [[ -f composer.json && -f composer.lock ]] || die 'Composer recovery requires local composer.json and composer.lock.'
+fi
+for requested in "${recover_npm[@]}"; do
+  configured=0
+  for dir in "${NPM_DIRS[@]}"; do
+    if [[ $requested == "$dir" ]]; then configured=1; break; fi
+  done
+  (( configured )) || die "Recovery directory is not in NPM_DIRS: $requested"
+  [[ -f $requested/package.json ]] || die "Missing local package.json for recovery: $requested"
 done
 if [[ -n $FRONTEND ]]; then
   regex_status=0
@@ -200,7 +222,7 @@ fi
 sent=()
 deleted=()
 migrations=()
-install_php=0
+install_php=$recover_php
 install_npm=()
 frontend=0
 while IFS= read -r line; do
@@ -223,17 +245,26 @@ done < "$tmp/out"
 for dir in "${NPM_DIRS[@]}"; do
   prefix=''
   [[ $dir == . ]] || prefix=$dir/
+  needed=0
+  for requested in "${recover_npm[@]}"; do
+    if [[ $requested == "$dir" ]]; then needed=1; break; fi
+  done
   for path in "${sent[@]}"; do
     if [[ $path == "${prefix}package.json" || $path == "${prefix}package-lock.json" ]]; then
-      install_npm+=("$dir")
-      break
+      needed=1; break
     fi
   done
+  if (( needed )); then install_npm+=("$dir"); fi
 done
 
 state="${branch:-detached} $revision"
 [[ -z $(git --literal-pathspecs status --porcelain -- "${SCOPE[@]}") ]] || state+=' +uncommitted'
 counts="send ${#sent[@]}, delete ${#deleted[@]}, builds: ${builds[*]:-none}"
+# Print the plan before transfer so the caller can carry pending installs across retries.
+if (( install_php )); then echo 'Planned dependency install: composer (--reconcile-dependencies composer)'; fi
+for dir in "${install_npm[@]}"; do
+  printf 'Planned dependency install: npm in %s (--reconcile-dependencies npm:%s)\n' "$dir" "$dir"
+done
 if (( dry )); then
   printf 'Dry run of %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts"
   if (( ${#sent[@]} )); then printf '+ %s\n' "${sent[@]}"; fi
@@ -257,8 +288,8 @@ printf 'P *\n' >> "$tmp/rules"
 status=0
 "${rsync_cmd[@]}" --filter="merge $tmp/rules" ./ "$HOST:$DEST/" || status=$?
 case $status in
-  0) printf 'Synced %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts" ;;
-  23|24) printf 'Warning: rsync exit %s. The transfer was partial; review the rsync errors above.\n' "$status" >&2 ;;
+  0) : ;;
+  23|24) printf 'Warning: rsync exit %s. The transfer was partial; dependency installation and QA must stop. Preserve the install plan above and reconcile it on an approved retry.\n' "$status" >&2; exit "$status" ;;
   *) die "rsync failed (exit $status)." ;;
 esac
 
@@ -274,3 +305,4 @@ if (( ${#migrations[@]} )); then
   echo 'New migrations synced, not run:'
   printf '  %s\n' "${migrations[@]}"
 fi
+printf 'Synced %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts"

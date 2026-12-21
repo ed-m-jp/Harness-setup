@@ -40,11 +40,12 @@ atomic_json() {
 }
 save_state() { atomic_json "$DIR/state.json" "$STATE"; }
 empty_state() {
-  jq -nc --arg url "$URL" '{version:1,url:$url,round:0,seen:[],stopped:false,watch:null}'
+  jq -nc --arg url "$URL" '{version:1,url:$url,round:0,window_start:0,seen:[],stopped:false,watch:null}'
 }
 valid_state() {
   jq -e --arg url "$URL" '.version==1 and .url==$url and .pending==null and
     (.round|type=="number" and .>=0 and .==floor) and
+    (if has("window_start") then (.window_start|type=="number" and .>=0 and .==floor) and .window_start<=.round else true end) and
     (.seen|type=="array" and all(.[];type=="string")) and (.stopped|type=="boolean") and
     (.watch==null or (.watch|type=="object" and (.token|type=="string") and (.session|type=="string")))' >/dev/null <<<"$STATE"
 }
@@ -201,11 +202,12 @@ checkout_matches() {
   [[ "$sha" == "$expected" ]] || { echo "local HEAD differs from the observed PR head"; return 1; }
 }
 deliver() {
-  local data=$1 items=$2 appr=$3 round items_file ncom nchk ncon
+  local data=$1 items=$2 appr=$3 round window_round items_file ncom nchk ncon
   if ! checkout_matches "$data" >&2; then
     echo "PR review watch: $URL checkout mismatch. Don't fix anything or switch branches; ask Edward and rearm when correct." >&2; exit 2
   fi
   round=$(( $(jq -r '.round' <<<"$STATE") + 1 ))
+  window_round=$(( round - $(jq -r '.window_start // 0' <<<"$STATE") ))
   items_file="$DIR/round-$round.json"
   atomic_json "$items_file" "$items" &&
     update_state --argjson items "$items" '.round+=1|.seen=(.seen+[$items[].id]|unique)|.watch=null' || {
@@ -213,14 +215,14 @@ deliver() {
   unlock_state; trap - EXIT
   read -r ncom nchk ncon < <(jq -r '[([.[]|select(.kind!="check" and .kind!="conflict")]|length),([.[]|select(.kind=="check")]|length),([.[]|select(.kind=="conflict")]|length)]|@tsv' <<<"$items")
   {
-    echo "PR review watch: round $round/$MAX_ROUNDS on $URL ($appr approval(s)). $ncom new comment(s), $nchk failing check(s), $ncon merge conflict(s); full text in $items_file"
+    echo "PR review watch: round $window_round/$MAX_ROUNDS (notification $round) on $URL ($appr approval(s)). $ncom new comment(s), $nchk failing check(s), $ncon merge conflict(s); full text in $items_file"
     printf 'Observed checkout: %q\n' "$WATCH_CWD"
     jq -c '.data.repository.pullRequest|{headRefName,headRefOid,headRepository:.headRepository.nameWithOwner,baseRefName}' <<<"$data"
     echo "Invoke /pr-watch-handler in this session with this PR, checkout, round and item file. Observed identity is not mutation authorization. If the skill is unavailable, report that and retain the round for recovery."
     jq -r '.[] | if .kind == "check" then "- [check] \(.name): \(.conclusion) \(.url)"
       elif .kind == "conflict" then "- [conflict] the PR branch conflicts with \(.base)"
       else "- [\(.kind), \(if .bot then "bot" else "HUMAN" end)] \(.author)\(if .path then " \(.path):\(.line // "?")" else "" end)\(if .thread then " thread=\(.thread)" else "" end) \(.url)\n  \(.body | gsub("<[^>]*>"; " ") | gsub("&nbsp;"; " ") | gsub("\\s+"; " ") | .[0:300])" end' <<<"$items"
-    (( round >= MAX_ROUNDS )) && echo "This is the last round ($MAX_ROUNDS max): handle it, then stop and summarise for Edward what is left."
+    (( window_round >= MAX_ROUNDS )) && echo "This is the last round ($MAX_ROUNDS max): handle it, then stop and summarise for Edward what is left."
   } >&2
   exit 2
 }
@@ -287,7 +289,7 @@ arm() {
     echo "PR review watch: no usable state for $URL; inspect and start explicitly." >&2; exit 2
   fi
   jq -e --arg sid "$2" --arg mode "$mode" --argjson cap "$MAX_ROUNDS" '
-    .stopped==false and .round<$cap and
+    .stopped==false and (.round-(.window_start // 0))<$cap and
     (.watch==null or ($mode=="push" and .watch.session==$sid))
   ' >/dev/null <<<"$STATE" || { unlock_state; exit 0; }
   TOKEN=$(cat /proc/sys/kernel/random/uuid) || exit 1
@@ -298,6 +300,8 @@ arm() {
 }
 hook_mode() {
   local input cmd event session cwd url output
+  # Accept paired single/double quotes around a literal URL, without evaluating shell text.
+  local rearm_re='pr-watch\.sh["'"'"']?[[:space:]]+(start|rearm|restart)[[:space:]]+(["'"'"']?)(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*/?)(["'"'"']?)([[:space:]]|$)'
   input=$(cat)
   cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
   event=$(jq -r '.hook_event_name // ""' <<<"$input")
@@ -317,8 +321,8 @@ hook_mode() {
       echo "PR review watch: creation partially failed; inspect $URL and start monitoring explicitly after verifying identity and checkout." >&2; exit 2
     fi
     arm "$URL" "$session" "$cwd" create
-  elif [[ "$cmd" =~ pr-watch\.sh[[:space:]]+(start|rearm)[[:space:]]+(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)([[:space:]]|$) ]]; then
-    [[ "$event" == PostToolUse ]] && arm "${BASH_REMATCH[2]}" "$session" "$cwd" explicit
+  elif [[ "$cmd" =~ $rearm_re ]]; then
+    [[ "$event" == PostToolUse && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] && arm "${BASH_REMATCH[3]}" "$session" "$cwd" explicit
   elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     url=$(cd "$cwd" 2>/dev/null && GH_HOST=github.com timeout 25s gh pr view --json url,state --jq 'select(.state=="OPEN")|.url' 2>/dev/null) || exit 0
@@ -328,13 +332,24 @@ hook_mode() {
 }
 case "${1:-}" in
   "") hook_mode ;;
-  start|rearm|stop)
+  start|rearm|restart|stop)
     parse_url "${2:-}" || { echo "Invalid GitHub PR URL" >&2; exit 1; }
     open_lock && lock_state && load_state "$([[ "$1" == start ]] && echo 1 || echo 0)" || exit 1
-    if [[ "$1" == stop ]]; then update_state '.stopped=true|.watch=null' || exit 1
-    else update_state '.stopped=false|.watch=null' || exit 1; fi
+    if [[ "$1" == stop ]]; then
+      update_state '.stopped=true|.watch=null' || exit 1
+    elif [[ "$1" == restart ]]; then
+      if ! jq -e --argjson cap "$MAX_ROUNDS" '(.round-(.window_start // 0)) >= $cap and .watch==null' >/dev/null <<<"$STATE"; then
+        echo "PR review watch: restart requires an exhausted, unarmed window." >&2; exit 1
+      fi
+      update_state '.window_start=.round|.stopped=false|.watch=null' || exit 1
+    else
+      if ! jq -e --argjson cap "$MAX_ROUNDS" '(.round-(.window_start // 0)) < $cap' >/dev/null <<<"$STATE"; then
+        echo "PR review watch: $URL window exhausted; only an explicit user-directed restart opens a fresh window." >&2; exit 1
+      fi
+      update_state '.stopped=false|.watch=null' || exit 1
+    fi
     unlock_state
-    echo "$1 $URL (round $(jq -r '.round' <<<"$STATE")/$MAX_ROUNDS; notification history retained)." ;;
+    echo "$1 $URL (window $(jq -r '.round-(.window_start // 0)' <<<"$STATE")/$MAX_ROUNDS; notification history retained; use status to check recorded ownership)." ;;
   peek)
     parse_url "${2:-}" || exit 1
     if [[ -f "$DIR/state.json" ]]; then STATE=$(cat "$DIR/state.json") && valid_state || exit 1
@@ -356,7 +371,7 @@ case "${1:-}" in
       if ! flock -x -w 1 "$LOCK_FD"; then echo "PR review watch: busy state; $action skipped for $URL." >&2; close_lock; continue; fi
       if load_state; then
         case "$action" in
-          status) jq -r '"\(.url) round=\(.round) stopped=\(.stopped) armed=\(.watch!=null)"' <<<"$STATE" ;;
+          status) jq -r --argjson cap "$MAX_ROUNDS" '"\(.url) round=\(.round) window=\(.round-(.window_start // 0))/\($cap) exhausted=\((.round-(.window_start // 0)) >= $cap) stopped=\(.stopped) armed=\(.watch!=null)"' <<<"$STATE" ;;
           kill-session)
             if jq -e --arg sid "$2" '.watch.session==$sid' >/dev/null <<<"$STATE"; then update_state '.watch=null' || exit 1; fi ;;
           prune)
@@ -370,5 +385,5 @@ case "${1:-}" in
       fi
       unlock_state; close_lock
     done ;;
-  *) echo "usage: $0 [start|rearm|stop|peek <pr-url> | status | kill-session <id> | prune]" >&2; exit 1 ;;
+  *) echo "usage: $0 [start|rearm|restart|stop|peek <pr-url> | status | kill-session <id> | prune]" >&2; exit 1 ;;
 esac
