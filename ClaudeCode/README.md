@@ -115,7 +115,9 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 | Command | Behavior |
 | --- | --- |
 | `bash ~/.claude/hooks/pr-watch.sh start <pr-url>` | Watch an existing PR |
-| `bash ~/.claude/hooks/pr-watch.sh status` | List watched PRs |
+| `bash ~/.claude/hooks/pr-watch.sh rearm <pr-url>` | Resume an eligible existing window |
+| `bash ~/.claude/hooks/pr-watch.sh restart <pr-url>` | Explicit user-directed restart of an exhausted window; preserves prior round files and notification history |
+| `bash ~/.claude/hooks/pr-watch.sh status` | List recorded ownership, remaining window state and exhaustion |
 | `bash ~/.claude/hooks/pr-watch.sh peek <pr-url> [--all]` | Preview new or all current feedback |
 | `bash ~/.claude/hooks/pr-watch.sh stop <pr-url>` | Stop watching a PR |
 | `bash ~/.claude/hooks/pr-watch.sh prune` | Clear state for confirmed merged or closed PRs |
@@ -195,7 +197,7 @@ devsync --no-build       # explicitly allow changed frontend sources without a b
 
 Before the first sync, review every deletion and back up any remote-only work. Disable other uploaders targeting the same checkout. Expect a larger first transfer if the box copy came from a Windows checkout.
 
-The script runs `composer install` when `composer.lock` changes and `npm install` in configured directories when their package files change. It lists newly synced files in `database/migrations/` for you to review and leaves migrations for you to run. A warning for rsync exit 23 or 24 means some files failed to transfer or vanished during the run. Review the reported paths. If permissions caused the errors, correct the ownership of the affected paths in the dev checkout, then preview and retry.
+The script runs `composer install` when `composer.lock` changes and `npm install` in configured directories when their package files change. It lists newly synced files in `database/migrations/` for you to review and leaves migrations for you to run. Rsync exit 23 or 24 means some files failed to transfer or vanished during the run; devsync returns that nonzero status immediately, without dependency installation or migration reporting. Block affected QA. Review the reported paths. If permissions caused the errors, correct the ownership of the affected paths in the dev checkout, then preview and retry.
 
 For Claude Code, copy [`skills/devsync/SKILL.md`](skills/devsync/SKILL.md) into `~/.claude/skills/devsync/`. Then use `/devsync` to run the dry-run and sync workflow.
 
@@ -260,7 +262,7 @@ The helper checks explicit github.com PR identity, draft status, paginated looku
 
 ## PR watcher reliability update
 
-Keep the existing three watcher hooks. Stop old watchers before installation; legacy round/seen state migrates under a short-lived per-PR lock. One polling token controls notification, not remediation. Session end clears matching tokens without signalling PIDs; cancellation is cooperative and best effort for busy state or late hook events. Explicit rearm can recover stale ownership; resuming the same conversation is supported. If an experimental 7b build was installed, reconcile pending claims before migration.
+Keep the existing three watcher hooks. Stop old watchers before installation; legacy round/seen state migrates under a short-lived per-PR lock. One polling token controls notification, not remediation. Session end clears matching tokens without signalling PIDs; cancellation is cooperative and best effort for busy state or late hook events. Explicit rearm can recover stale ownership within the current window; resuming the same conversation is supported. Automatic pushes and ordinary start/rearm cannot exceed six rounds per window. Only a user-directed restart opens another exhausted window, preserving notification IDs and prior round files. Status records ownership, not live-process proof; verify the exact PR after pushes or explicit rearm and report unconfirmed arming. If an experimental 7b build was installed, reconcile pending claims before migration.
 
 The hook polls every 120 seconds, batches CI/CD errors and comments, and retains the 30-minute idle window, six-round cap and two current-head human approvals with verified green CI. Incomplete GitHub responses are reported, not automatically paginated. Partial creation failures report any unique URL and ask the agent to inspect and start explicitly. No SessionStart or PreToolUse tracking, execution claims or automatic recovery engine.
 

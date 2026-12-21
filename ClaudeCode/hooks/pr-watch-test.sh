@@ -167,8 +167,23 @@ expect "seen comment not sent again" has "nothing new"
 run_case last-round 5 '[]' -- "{\"threads\": [$HUMAN]}"
 expect "round 6 says it's the last" has "This is the last round"
 
-run_case round-cap 6 '[]' -- "{\"threads\": [$HUMAN]}"
+CMD="bash $HOOK rearm $URL" run_case round-cap 6 '[]' -- "{\"threads\": [$HUMAN]}"
 expect "no watch after 6 rounds" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
+expect "ordinary rearm refuses exhausted window" refuses state_cmd rearm "$URL"
+expect "ordinary start refuses exhausted window" refuses state_cmd start "$URL"
+OUT=$(state_cmd status); CODE=$?
+expect "exhaustion visible in status" has "exhausted=true"
+# A new window must preserve notification history and monotonic round file names.
+jq '.seen=["C1"]' "$D/state.json" > "$CASE/next.json" && mv "$CASE/next.json" "$D/state.json"
+printf '%s\n' '[{"id":"C1"}]' > "$D/round-6.json"
+fx "{\"threads\":[$HUMAN,$BOT]}" > "$CASE/fx0.json"
+response=$(state_cmd restart "$URL") || exit 1
+expect "restart keeps total round and history" jq -e '.round==6 and .window_start==6 and .seen==["C1"]' "$D/state.json"
+run_hook "$(rearm_input "$response" test "bash $HOOK restart \"$URL\"")"
+expect "quoted restart arms a new window" has "round 1/6 (notification 7)"
+expect "prior round file retained" jq -e 'map(.id)==["C1"]' "$D/round-6.json"
+expect "new round file contains only unseen feedback" jq -e 'map(.id)==["C2"]' "$D/round-7.json"
+expect "restart before exhaustion refused" refuses state_cmd restart "$URL"
 
 run_case quiet 0 '[]' -- "{\"checks\": [$PASSING]}"
 expect "quiet stop after the quiet period" has "nothing new"
@@ -295,6 +310,12 @@ response=$(state_cmd rearm "$URL")
 run_hook "$(rearm_input "$response" owner "bash $HOOK rearm $URL")"
 expect "resumed session can monitor" has "nothing new"
 expect "normal exit releases owner" jq -e '.watch==null' "$D/state.json"
+response=$(state_cmd rearm "$URL")
+run_hook "$(rearm_input "$response" owner "bash $HOOK rearm \"$URL\"")"
+expect "double-quoted rearm starts polling" has "nothing new"
+response=$(state_cmd rearm "$URL")
+run_hook "$(rearm_input "$response" owner "bash $HOOK rearm '$URL'")"
+expect "single-quoted rearm starts polling" has "nothing new"
 response=$(state_cmd rearm "$URL")
 expect "stop succeeds" state_cmd stop "$URL"
 run_hook "$(rearm_input "$response" owner "bash $HOOK rearm $URL")"

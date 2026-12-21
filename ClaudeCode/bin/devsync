@@ -258,7 +258,7 @@ status=0
 "${rsync_cmd[@]}" --filter="merge $tmp/rules" ./ "$HOST:$DEST/" || status=$?
 case $status in
   0) printf 'Synced %s %s to %s: %s\n' "$repo" "$state" "$DEST" "$counts" ;;
-  23|24) printf 'Warning: rsync exit %s. The transfer was partial; review the rsync errors above.\n' "$status" >&2 ;;
+  23|24) printf 'Warning: rsync exit %s. The transfer was partial; dependency installation and QA must stop. Review the rsync errors above.\n' "$status" >&2; exit "$status" ;;
   *) die "rsync failed (exit $status)." ;;
 esac
 
