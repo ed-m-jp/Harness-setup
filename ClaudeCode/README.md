@@ -1,6 +1,6 @@
 # Claude Code setup
 
-See the [skill catalogue](skills/README.md) for all active skills, their responsibilities and when to invoke them. This guide covers installation and operational setup.
+See the [skill catalogue](skills/README.md) for all active skills, their responsibilities and when to invoke them. This guide covers installation and operational setup. For an existing installation, start with the [read-only installation check and migration guide](MIGRATION.md) before replacing any files.
 
 ## Install the PR review watcher
 
@@ -267,9 +267,9 @@ On interruption, lost tool events (including explicit permission-rule or manual 
 
 ## Automated hook regression tests
 
-The [Harness tests](../.github/workflows/harness-tests.yml) GitHub Actions workflow runs on every push and pull request, with separate Linux jobs for browser lifecycle, PR watcher and PR delivery preflight fixture suites. It can also be run manually once available on the default branch. No real browser, dev deployment, GitHub API credentials or model calls are needed. The PR watcher runs with an isolated HOME and a disabled real `gh` command.
+The [Harness tests](../.github/workflows/harness-tests.yml) GitHub Actions workflow runs on every push and pull request, with separate Linux jobs for browser lifecycle, PR watcher, PR delivery preflight, devsync, historical analyzer, evaluation oracle and installation checker fixture suites. It can also be run manually once available on the default branch. No real browser, dev deployment, GitHub API credentials or model calls are needed. The PR watcher runs with an isolated HOME and a disabled real `gh` command.
 
-Run locally with `python3 ClaudeCode/hooks/qa-browser-lifecycle-test.py` from the repository root, or follow the PR watcher installation/test instructions above. All three CI jobs must pass for confidence in the hook changes; make their checks required in repository branch protection if you want GitHub to enforce that before merging. These fixture tests do not replace live headed QA or installed CLI/hook compatibility checks.
+Run locally with `python3 ClaudeCode/hooks/qa-browser-lifecycle-test.py` from the repository root, or follow the PR watcher installation/test instructions above. All relevant CI jobs must pass for confidence in the tested mechanisms; make their checks required in repository branch protection if you want GitHub to enforce that before merging. These fixture tests do not replace live headed QA or installed CLI/hook compatibility checks.
 
 ## Scoped draft PR delivery
 
