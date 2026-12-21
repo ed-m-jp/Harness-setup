@@ -14,7 +14,7 @@ Verify acceptance criteria and affected behaviour, including downstream regressi
 - Standalone: resolve task and scope; present the QA plan and obtain explicit approval before execution.
 - Delegated: reuse authorized caller context, including scope, expectations, deployment, auth and permitted actions. No redundant ticket, PR or plan approval. Return blockers/results to caller; caller owns fixes. Never offer to post externally.
 
-Automatic invocation grants no new authority. Never test production: refuse production targets (including xxxxx.io and *.xxxxx.io); production QA is manual. Existing approved work-project browser targets are dev/staging (xxxxx.dev, xxxxx.app and their subdomains). No shared-environment writes, including account creation, without existing explicit or new approval. Respect tool permissions and stop requests.
+Automatic invocation grants no new authority. Never test production; production QA is manual. Resolve exact authorized non-production targets and auth origins from trusted project configuration and the approved scope, not naming conventions. Unknown classification or missing authorization blocks affected QA. No shared-environment writes, including account creation, without existing explicit or new approval. Respect tool permissions and stop requests.
 
 ## Resolve and plan
 

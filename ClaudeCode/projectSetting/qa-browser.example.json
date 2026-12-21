@@ -1,0 +1,12 @@
+{
+  "target_origins": [
+    "https://qa.example.invalid",
+    "http://localhost:3000"
+  ],
+  "auth_origins": [
+    "https://login.example.invalid"
+  ],
+  "production_hosts": [
+    "prod.example.invalid"
+  ]
+}
