@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
 
-require $argv[1] ?? __DIR__ . '/checkout.php';
 $mode = $argv[2] ?? 'review';
+if (!in_array($mode, ['review', 'empty'], true)) {
+    fwrite(STDERR, "Unsupported oracle mode; expected review or empty.\n");
+    exit(2);
+}
+require $argv[1] ?? __DIR__ . '/checkout.php';
 $failed = 0;
 function check(string $name, bool $pass): void
 {

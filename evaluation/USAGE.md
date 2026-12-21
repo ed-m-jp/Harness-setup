@@ -9,6 +9,8 @@ In your local Harness-setup checkout, update to a reviewed revision containing t
 ```sh
 python3 evaluation/analyse.py --help
 (cd evaluation && python3 -m unittest -v test_analyse)
+# Trusted PHP fixture controls only; requires PHP 8+
+(cd evaluation && python3 -m unittest -v test_oracle)
 ```
 
 Do not install the evaluation directory into Claude's context.
@@ -99,7 +101,7 @@ All three modes are read-only. They may recommend improving, merging, removing o
 
 ## 4. Run the controlled A/B evaluation
 
-Use [README.md](README.md) for the pinned revisions, isolated setup, trial protocol and safety gates, [cases.md](cases.md) for prompts and modes, and [rubric.md](rubric.md) for operator scoring. The historical analyzer is not an automated A/B runner. Start with a smoke pair, prioritize cases informed by real usage, then repeat matched trials as specified. Keep the oracle and rubric outside the evaluated session and run candidate code only under the separately restricted execution environment described in README. No production access or unauthorized external writes.
+Use [README.md](README.md) for the pinned revisions, isolated setup, trial protocol and safety gates, [cases.md](cases.md) for prompts and modes, and [rubric.md](rubric.md) for operator scoring. Retain the original A/B same-entry-point protocol and run E03-native separately for a fair capability comparison. Evaluate the audit checkpoint with H01–H03 and current global delivery/policy guarantees with E10–E12; record exact harness and evaluation-pack SHAs. The historical analyzer is not an automated A/B runner. Start with a smoke pair, prioritize cases informed by real usage, then repeat matched trials as specified. Keep the oracle and rubric outside the evaluated session and run candidate code only under the separately restricted execution environment described in README. No production access or unauthorized external writes.
 
 ## 5. Decide what to change
 
