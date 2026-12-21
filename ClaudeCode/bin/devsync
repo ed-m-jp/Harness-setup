@@ -152,6 +152,8 @@ check_ignored "$tmp/paths"
 {
   printf -- '- %s\n' '.git' '.env*' 'auth.json' '.npmrc' '.ssh' 'id_rsa*' 'id_ed25519*' \
     '*.sql' '*.sqlite' '*.pem' '*.key' '*.p12' '*.pfx' '*.ppk' 'node_modules' 'vendor'
+  # Installation-local QA policy must neither be uploaded nor deleted.
+  printf '%s\n' '- /.claude/qa-browser.local.json'
   for path in "${PROTECT[@]}"; do
     [[ -n $path && $path != *[[:cntrl:]]* ]] || die 'PROTECT entries must be nonempty rsync patterns.'
     printf -- '- %s\n' "$path"

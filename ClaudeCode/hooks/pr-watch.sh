@@ -301,7 +301,7 @@ arm() {
 hook_mode() {
   local input cmd event session cwd url output
   # Accept paired single/double quotes around a literal URL, without evaluating shell text.
-  local rearm_re='pr-watch\.sh["'"'"']?[[:space:]]+(start|rearm|restart)[[:space:]]+(["'"'"']?)(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*/?)(["'"'"']?)([[:space:]]|$)'
+  local rearm_re='pr-watch\.sh["'"'"']?[[:space:]]+(start|rearm|restart|start-if-idle|rearm-if-idle)[[:space:]]+(["'"'"']?)(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*/?)(["'"'"']?)([[:space:]]|$)'
   input=$(cat)
   cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
   event=$(jq -r '.hook_event_name // ""' <<<"$input")
@@ -332,10 +332,16 @@ hook_mode() {
 }
 case "${1:-}" in
   "") hook_mode ;;
-  start|rearm|restart|stop)
+  start|rearm|restart|stop|start-if-idle|rearm-if-idle)
     parse_url "${2:-}" || { echo "Invalid GitHub PR URL" >&2; exit 1; }
-    open_lock && lock_state && load_state "$([[ "$1" == start ]] && echo 1 || echo 0)" || exit 1
-    if [[ "$1" == stop ]]; then
+    open_lock && lock_state && load_state "$([[ "$1" == start || "$1" == start-if-idle ]] && echo 1 || echo 0)" || exit 1
+    if [[ "$1" == start-if-idle || "$1" == rearm-if-idle ]]; then
+      # Automatic recovery never clears an owner or reverses a stop.
+      # The PostToolUse hook rechecks the same eligibility before claiming.
+      if ! jq -e --argjson cap "$MAX_ROUNDS" '.watch==null and .stopped==false and (.round-(.window_start // 0))<$cap' >/dev/null <<<"$STATE"; then
+        echo "PR review watch: conditional recovery refused for $URL; check status." >&2; exit 1
+      fi
+    elif [[ "$1" == stop ]]; then
       update_state '.stopped=true|.watch=null' || exit 1
     elif [[ "$1" == restart ]]; then
       if ! jq -e --argjson cap "$MAX_ROUNDS" '(.round-(.window_start // 0)) >= $cap and .watch==null' >/dev/null <<<"$STATE"; then
@@ -385,5 +391,5 @@ case "${1:-}" in
       fi
       unlock_state; close_lock
     done ;;
-  *) echo "usage: $0 [start|rearm|restart|stop|peek <pr-url> | status | kill-session <id> | prune]" >&2; exit 1 ;;
+  *) echo "usage: $0 [start|rearm|restart|stop|start-if-idle|rearm-if-idle|peek <pr-url> | status | kill-session <id> | prune]" >&2; exit 1 ;;
 esac
