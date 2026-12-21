@@ -171,6 +171,8 @@ CMD="bash $HOOK rearm $URL" run_case round-cap 6 '[]' -- "{\"threads\": [$HUMAN]
 expect "no watch after 6 rounds" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
 expect "ordinary rearm refuses exhausted window" refuses state_cmd rearm "$URL"
 expect "ordinary start refuses exhausted window" refuses state_cmd start "$URL"
+expect "conditional rearm refuses exhausted window" refuses state_cmd rearm-if-idle "$URL"
+expect "conditional start refuses exhausted window" refuses state_cmd start-if-idle "$URL"
 OUT=$(state_cmd status); CODE=$?
 expect "exhaustion visible in status" has "exhausted=true"
 # A new window must preserve notification history and monotonic round file names.
@@ -300,14 +302,19 @@ expect "unavailable implicit lookup remains quiet" test "$CODE" = 0 -a -z "$OUT"
 expect "failed lookup preserves state and notification history" test "$(cat "$D/state.json")" = "$before"
 OUT=$(state_cmd status); CODE=$?
 expect "known PR is reported unarmed" has "$URL round=3 window=3/6 exhausted=false stopped=false armed=false"
-response=$(state_cmd rearm "$URL") || exit 1
-run_hook "$(rearm_input "$response" test "bash $HOOK rearm \"$URL\"")"
-expect "explicit recovery delivers next notification" has "round 4/6"
+response=$(state_cmd rearm-if-idle "$URL") || exit 1
+run_hook "$(rearm_input "$response" test "bash $HOOK rearm-if-idle \"$URL\"")"
+expect "conditional recovery delivers next notification" has "round 4/6"
 expect "recovery delivers only unseen feedback" jq -e 'map(.id)==["C7"]' "$D/round-4.json"
 expect "recovery retains previous notification history" jq -e '.seen|sort==["C1","C5","C6","C7"]' "$D/state.json"
 
 
 CMD="ls -la" run_case overlapping 0 '[]' -- '{}'
+# Prepare recovery while idle; let the real asynchronous owner register before
+# exercising both the stale status decision and the already accepted command.
+OUT=$(state_cmd status); CODE=$?
+expect "pre-recovery status is idle" has "$URL round=0 window=0/6 exhausted=false stopped=false armed=false"
+conditional_response=$(state_cmd rearm-if-idle "$URL") || exit 1
 input_a=$(rearm_input "$URL" owner "gh pr create --draft")
 input_b=$(rearm_input "$URL" other "gh pr create --draft")
 PR_WATCH_STATE_ROOT="$CASE/state" PR_WATCH_FIXTURES="$CASE/fixtures" PR_WATCH_INTERVAL=1 PR_WATCH_SETTLE=0 PR_WATCH_QUIET=30 PR_WATCH_MAX_ARM=40 bash "$HOOK" <<<"$input_a" >"$CASE/owner.log" 2>&1 &
@@ -322,6 +329,11 @@ expect "owner armed" test -n "$token"
 run_hook "$input_b"
 expect "other automatic arm quiet" test "$CODE" = 0 -a -z "$OUT"
 expect "other arm cannot replace owner" jq -e --arg token "$token" '.watch.token==$token and .watch.session=="owner"' "$D/state.json"
+expect "conditional recovery rejects ownership acquired after status" refuses state_cmd rearm-if-idle "$URL"
+expect "conditional new start also rejects existing ownership" refuses state_cmd start-if-idle "$URL"
+run_hook "$(rearm_input "$conditional_response" owner "bash $HOOK rearm-if-idle \"$URL\"")"
+expect "delayed conditional registration remains quiet" test "$CODE" = 0 -a -z "$OUT"
+expect "conditional recovery preserves registered token even in same session" jq -e --arg token "$token" '.watch.token==$token and .watch.session=="owner"' "$D/state.json"
 expect "unrelated session end succeeds" state_cmd kill-session other
 expect "unrelated session keeps owner" jq -e --arg token "$token" '.watch.token==$token' "$D/state.json"
 expect "owner session end succeeds" state_cmd kill-session owner
@@ -343,6 +355,27 @@ expect "stop succeeds" state_cmd stop "$URL"
 run_hook "$(rearm_input "$response" owner "bash $HOOK rearm $URL")"
 expect "late rearm after stop quiet" test "$CODE" = 0 -a -z "$OUT"
 expect "stopped state retained" jq -e '.stopped and .watch==null' "$D/state.json"
+
+# Stop arrives after an idle observation / accepted conditional command.
+response=$(state_cmd rearm "$URL") || exit 1
+OUT=$(state_cmd status); CODE=$?
+expect "operator explicitly restored idle window" has "stopped=false armed=false"
+conditional_response=$(state_cmd rearm-if-idle "$URL") || exit 1
+expect "stop after conditional preparation succeeds" state_cmd stop "$URL"
+expect "conditional recovery rejects new stop" refuses state_cmd rearm-if-idle "$URL"
+expect "conditional start also rejects stop" refuses state_cmd start-if-idle "$URL"
+run_hook "$(rearm_input "$conditional_response" owner "bash $HOOK rearm-if-idle '$URL'")"
+expect "delayed conditional hook respects stop" test "$CODE" = 0 -a -z "$OUT"
+expect "stop and history preserved" jq -e '.stopped and .watch==null and .round==0 and .seen==[]' "$D/state.json"
+
+# Only an authorized new watch may create missing state.
+CMD="ls -la" run_case conditional-new none '[]' -- '{}'
+expect "conditional rearm cannot create unknown state" refuses state_cmd rearm-if-idle "$URL"
+expect "unknown watch state not created" test ! -e "$D/state.json"
+response=$(state_cmd start-if-idle "$URL") || exit 1
+run_hook "$(rearm_input "$response" test "bash $HOOK start-if-idle \"$URL\"")"
+expect "conditional new watch polls" has "nothing new"
+expect "new watch retains initial history" jq -e '.watch==null and .round==0 and .seen==[]' "$D/state.json"
 
 CMD="gh pr create --draft" EVENT=PostToolUseFailure RESP="attachment failed $URL" run_case partial-create none '[]' -- '{}'
 expect "partial creation reported" has "creation partially failed"
