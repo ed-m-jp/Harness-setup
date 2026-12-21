@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 
 FIELDS = ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens')
+TOOL_KINDS = {'Agent', 'Task', 'Skill', 'Read', 'Bash', 'REPL', 'Grep', 'Glob',
+              'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'ToolSearch', 'AskUserQuestion'}
+READ_FIELDS = {'file_path', 'offset', 'limit', 'pages'}
 
 
 def objects(value):
@@ -23,7 +26,9 @@ def stamp(value):
 
 
 def model_name(value):
-    return value if isinstance(value, str) and re.fullmatch(r'claude-[a-z0-9.-]{1,70}', value) else 'unknown'
+    # Only fixed family labels leave the process, never arbitrary model aliases.
+    match = re.match(r'^claude-(?:(?:\d+-)+)?(opus|sonnet|haiku|fable)(?:[-.]|$)', value) if isinstance(value, str) else None
+    return 'claude-' + match[1] if match else 'unknown'
 
 
 def transcript_files(root):
@@ -31,7 +36,6 @@ def transcript_files(root):
         if parent.is_symlink() or not parent.is_file():
             continue
         yield parent, False
-        # Only the documented sidecar layout; never traverse other directories.
         folder = parent.with_suffix('')
         sub = folder / 'subagents'
         if folder.is_symlink() or sub.is_symlink() or not sub.is_dir():
@@ -41,10 +45,117 @@ def transcript_files(root):
                 yield child, True
 
 
+def observe_message(events, mid, msg, role, ts):
+    usage = objects(msg.get('usage'))
+    vals = {k: v for k in FIELDS if type(v := usage.get(k)) is int and v >= 0}
+    final = isinstance(msg.get('stop_reason'), str) and bool(msg['stop_reason'])
+    rank = (final, ts or datetime.min.replace(tzinfo=timezone.utc))
+    event = events.setdefault(mid, {'rank': rank, 'roles': Counter(), 'models': set(),
+                                    'preferred': defaultdict(set), 'observed': defaultdict(set)})
+    event['roles'][role] += 1
+    for k, v in vals.items():
+        event['observed'][k].add(v)
+    if rank > event['rank']:
+        event.update(rank=rank, models=set(), preferred=defaultdict(set))
+    if rank == event['rank']:
+        event['models'].add(model_name(msg.get('model')))
+        for k, v in vals.items():
+            event['preferred'][k].add(v)
+
+
+def usage_groups(events, counts):
+    groups = defaultdict(list)
+    for event in events.values():
+        roles = event['roles']
+        counts['duplicate_assistant_rows'] += sum(roles.values()) - 1
+        role = next(iter(roles)) if len(roles) == 1 else 'ambiguous'
+        if role == 'ambiguous':
+            counts['cross_role_message_ids'] += 1
+            counts['cross_role_duplicate_rows'] += sum(roles.values()) - max(roles.values())
+        models = event['models']
+        model = next(iter(models)) if len(models) == 1 else 'unknown'
+        if len(models) > 1:
+            counts['ambiguous_model_messages'] += 1
+        vals, conflicts, recovered = {}, set(), set()
+        for k in FIELDS:
+            preferred = event['preferred'].get(k, set())
+            candidates = preferred or event['observed'].get(k, set())
+            if len(candidates) > 1:
+                conflicts.add(k)
+            elif candidates:
+                vals[k] = next(iter(candidates))
+                if not preferred:
+                    recovered.add(k)
+        groups[(role, model)].append((event['rank'][0], vals, conflicts, recovered))
+    result = []
+    for (role, model), rows in sorted(groups.items()):
+        observed = {k: [v[k] for _, v, _, _ in rows if k in v] for k in FIELDS}
+        result.append({'role': role, 'model': model, 'responses': len(rows),
+                       'without_final_stop': sum(not final for final, _, _, _ in rows),
+                       'observed_tokens': {k: sum(v) if v else None for k, v in observed.items()},
+                       'missing_values': {k: len(rows) - len(v) for k, v in observed.items()},
+                       'conflicting_values': {k: sum(k in c for _, _, c, _ in rows) for k in FIELDS},
+                       'recovered_values': {k: sum(k in r for _, _, _, r in rows) for k in FIELDS}})
+    return result
+
+
+def observe_tool(tools, tid, block):
+    tool = tools.setdefault(tid, {'names': set(), 'read_args': defaultdict(set), 'unsupported_read': False})
+    name = block.get('name')
+    if isinstance(name, str) and name:
+        tool['names'].add(name)
+        if name != 'Read':
+            return
+    inp = block.get('input')
+    if inp is None:
+        return
+    if not isinstance(inp, dict) or inp.keys() - READ_FIELDS:
+        tool['unsupported_read'] = True
+        return
+    for key, value in inp.items():
+        valid = (isinstance(value, str) and bool(value)) if key in ('file_path', 'pages') else type(value) is int
+        if valid:
+            tool['read_args'][key].add(value)
+        else:
+            tool['unsupported_read'] = True
+
+
+def tool_summary(tools, calls_by_path, counts):
+    kinds, signatures = Counter(), {}
+    for tid, tool in tools.items():
+        names = tool['names']
+        if len(names) != 1:
+            kinds['ambiguous' if names else 'unknown'] += 1
+            continue
+        name = next(iter(names))
+        kinds[name if name in TOOL_KINDS else 'other'] += 1
+        if name != 'Read':
+            continue
+        args = tool['read_args']
+        if tool['unsupported_read'] or 'file_path' not in args or any(len(v) != 1 for v in args.values()):
+            counts['unresolved_read_calls'] += 1
+            continue
+        signatures[tid] = tuple(sorted((k, next(iter(v))) for k, v in args.items()))
+    # A repeated ID has a prior distinct call with the same signature in at least
+    # one transcript. Count each such ID once, regardless of fork filename order.
+    repeated = set()
+    for calls in calls_by_path.values():
+        seen = set()
+        for tid in calls:
+            signature = signatures.get(tid)
+            if signature is None:
+                continue
+            if signature in seen:
+                repeated.add(tid)
+            seen.add(signature)
+    return dict(sorted(kinds.items())), len(repeated)
+
+
 def analyse(root, since=None, until=None):
     counts = Counter()
     events, tools, compactions = {}, {}, set()
-    ambiguous_roles = set()
+    calls_by_path = defaultdict(dict)
+    synthetic_tools = set()
     for path, child in transcript_files(root):
         counts['subagent_files' if child else 'parent_files'] += 1
         try:
@@ -71,27 +182,18 @@ def analyse(root, since=None, until=None):
                     if row.get('type') != 'assistant':
                         continue
                     msg = objects(row.get('message'))
-                    if msg.get('model') == '<synthetic>':
-                        continue
-                    role = 'subagent' if child or row.get('isSidechain') is True else 'parent'
-                    mid = msg.get('id')
-                    if isinstance(mid, str) and mid:
-                        usage = objects(msg.get('usage'))
-                        vals = {k: v for k in FIELDS if type(v := usage.get(k)) is int and v >= 0}
-                        final = isinstance(msg.get('stop_reason'), str) and bool(msg['stop_reason'])
-                        # Prefer finalized snapshots; for ties use timestamp then completeness/output.
-                        # Never add streamed snapshots or cumulative result counters together.
-                        rank = (final, ts or datetime.min.replace(tzinfo=timezone.utc), len(vals), vals.get('output_tokens', -1))
-                        old = events.get(mid)
-                        if old:
-                            counts['duplicate_assistant_rows'] += 1
-                            if old[1] != role:
-                                counts['cross_role_duplicate_rows'] += 1
-                                ambiguous_roles.add(mid)
-                        if old is None or rank >= old[0]:
-                            events[mid] = (rank, role, model_name(msg.get('model')), vals)
+                    synthetic = msg.get('model') == '<synthetic>'
+                    if synthetic:
+                        counts['synthetic_assistant_rows'] += 1
                     else:
-                        counts['assistant_rows_without_message_id'] += 1
+                        role = 'subagent' if child or row.get('isSidechain') is True else 'parent'
+                        mid = msg.get('id')
+                        if isinstance(mid, str) and mid:
+                            observe_message(events, mid, msg, role, ts)
+                        else:
+                            counts['assistant_rows_without_message_id'] += 1
+                    # Synthetic wrappers may contain real structured tool calls.
+                    # Do not count their artificial model usage or parse REPL code.
                     content = msg.get('content')
                     for block in content if isinstance(content, list) else []:
                         block = objects(block)
@@ -101,44 +203,25 @@ def analyse(root, since=None, until=None):
                         if not isinstance(tid, str) or not tid:
                             counts['unidentified_tool_calls'] += 1
                             continue
-                        # Preserve the first transcript location and known metadata;
-                        # later snapshots can fill missing fields without another call.
-                        first_path, name, args = tools.get(tid, (path, None, {}))
-                        incoming_name = block.get('name')
-                        if name is None and isinstance(incoming_name, str) and incoming_name:
-                            name = incoming_name
-                        inp = objects(block.get('input'))
-                        if isinstance(inp.get('file_path'), str) and inp['file_path']:
-                            args.setdefault('file_path', inp['file_path'])
-                        for field in ('offset', 'limit'):
-                            if type(inp.get(field)) is int:
-                                args.setdefault(field, inp[field])
-                        tools[tid] = (first_path, name, args)
+                        if synthetic:
+                            synthetic_tools.add(tid)
+                        calls_by_path[path][tid] = None
+                        observe_tool(tools, tid, block)
         except OSError:
             counts['unreadable_files'] += 1
-    groups = defaultdict(list)
-    for mid, (rank, role, model, vals) in events.items():
-        if mid in ambiguous_roles:
-            role = 'ambiguous'
-        groups[(role, model)].append((rank[0], vals))
-    result = []
-    for (role, model), rows in sorted(groups.items()):
-        observed = {k: [v[k] for _, v in rows if k in v] for k in FIELDS}
-        result.append({'role': role, 'model': model, 'responses': len(rows),
-                       'without_final_stop': sum(not final for final, _ in rows),
-                       'observed_tokens': {k: sum(v) if v else None for k, v in observed.items()},
-                       'missing_values': {k: len(rows) - len(v) for k, v in observed.items()}})
-    # Exact same argument range within one transcript, not proof of waste.
-    reads = Counter((path, args['file_path'], str(args.get('offset')), str(args.get('limit')))
-                    for path, name, args in tools.values() if name == 'Read' and 'file_path' in args)
+    result = usage_groups(events, counts)
+    kinds, repeated = tool_summary(tools, calls_by_path, counts)
     return {'scan': dict(sorted(counts.items())), 'groups': result,
-            'unique_tool_calls': len(tools), 'delegation_tool_calls': sum(name in ('Agent', 'Task') for _, name, _ in tools.values()),
-            'repeated_exact_read_calls': sum(n - 1 for n in reads.values()),
+            'unique_tool_calls': len(tools), 'synthetic_tool_calls': len(synthetic_tools),
+            'tool_calls_by_kind': kinds,
+            'delegation_tool_calls': kinds.get('Agent', 0) + kinds.get('Task', 0),
+            'repeated_exact_read_calls': repeated,
             'observed_compaction_boundaries': len(compactions),
             'limitations': ['Observed transcript snapshots, not billing totals; output may be incomplete even with a stop reason.',
-                            'Missing usage is not zero. Forks/streaming deduplicated by message and tool IDs across the selected scope.',
-                            'Role attribution follows transcript location/sidechain flag; conflicting roles are grouped as ambiguous, counted once.',
-                            'Tool snapshots fill missing metadata only; conflicting known values retain the first observation.',
+                            'Missing/conflicting usage is not zero. Preferred snapshots use finalization then timestamp; lower-ranked consensus fields are recovered observations, not proven final usage.',
+                            'Model labels are families only. Conflicting roles are grouped as ambiguous, counted once.',
+                            'Tool counts include structured synthetic records and are observed IDs only. Opaque REPL code and missing nested records are not decoded; zero is not proof of no activity.',
+                            'Read signatures merge compatible known selectors, including pages; conflicting or unsupported selectors are excluded. Repeated IDs are deduplicated across forks.',
                             'No cost, active duration, correctness, harness revision, retries or causal savings inferred.']}
 
 

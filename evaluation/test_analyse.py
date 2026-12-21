@@ -112,6 +112,100 @@ class AuditTest(unittest.TestCase):
             write(root / 'local.jsonl', assistant('local', {'input_tokens': 2}))
             self.assertEqual(analyse(root)['groups'][0]['observed_tokens']['input_tokens'], 2)
 
+    def test_synthetic_tools_not_synthetic_usage(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            agent = {'type': 'tool_use', 'id': 'a1', 'name': 'Agent'}
+            bash = {'type': 'tool_use', 'id': 'b1', 'name': 'Bash', 'input': {'command': 'private-command'}}
+            repl = {'type': 'tool_use', 'id': 'r1', 'name': 'REPL', 'input': {'code': 'opaque Agent()'}}
+            read = {'type': 'tool_use', 'id': 't1', 'name': 'Read', 'input': {'file_path': '/private/path'}}
+            synth = assistant('synthetic-id', {'input_tokens': 999}, model='<synthetic>',
+                              content=[agent, bash, read, {'type': 'tool_use', 'id': 's1', 'name': 'Skill'}])
+            write(root / 'a.jsonl', assistant('m1', {'input_tokens': 7}, content=[agent, repl]), synth,
+                  assistant('s2', {'output_tokens': 999}, model='<synthetic>', content=[dict(read, id='t2')]))
+            write(root / 'fork.jsonl', synth)
+            report = analyse(root)
+            self.assertEqual(report['groups'][0]['responses'], 1)
+            self.assertEqual(report['groups'][0]['observed_tokens']['input_tokens'], 7)
+            self.assertIsNone(report['groups'][0]['observed_tokens']['output_tokens'])
+            self.assertEqual(report['scan']['synthetic_assistant_rows'], 3)
+            self.assertEqual(report['synthetic_tool_calls'], 5)
+            self.assertEqual(report['unique_tool_calls'], 6)
+            self.assertEqual(report['tool_calls_by_kind'], {'Agent': 1, 'Bash': 1, 'REPL': 1, 'Read': 2, 'Skill': 1})
+            self.assertEqual(report['delegation_tool_calls'], 1)
+            self.assertEqual(report['repeated_exact_read_calls'], 1)
+            self.assertNotIn('private-command', json.dumps(report))
+            self.assertNotIn('opaque Agent()', json.dumps(report))
+
+    def test_sparse_and_conflicting_snapshots_are_order_independent(self):
+        rows = [assistant('shared', {'input_tokens': 10, 'cache_read_input_tokens': 30, 'output_tokens': 1}, final=False),
+                assistant('shared', {'input_tokens': 20, 'output_tokens': 9}),
+                assistant('shared', {'input_tokens': 25, 'output_tokens': 9}),
+                assistant('shared', {'cache_creation_input_tokens': 4}),
+                assistant('other', {'cache_read_input_tokens': 50, 'output_tokens': 1}, final=False),
+                assistant('other', {'cache_read_input_tokens': 60, 'output_tokens': 2}, final=False),
+                assistant('other', {'input_tokens': 2})]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / 'a.jsonl', *rows)
+            report = analyse(root)
+            write(root / 'a.jsonl', *reversed(rows))
+            self.assertEqual(analyse(root), report)
+            group = report['groups'][0]
+            self.assertEqual(group['observed_tokens'], {'input_tokens': 2, 'cache_creation_input_tokens': 4,
+                                                       'cache_read_input_tokens': 30, 'output_tokens': 9})
+            self.assertEqual(group['conflicting_values']['input_tokens'], 1)
+            self.assertEqual(group['conflicting_values']['cache_read_input_tokens'], 1)
+            self.assertEqual(group['conflicting_values']['output_tokens'], 1)
+            self.assertEqual(group['recovered_values']['cache_read_input_tokens'], 1)
+            self.assertEqual(group['missing_values']['input_tokens'], 1)
+            self.assertEqual(group['missing_values']['output_tokens'], 1)
+
+    def test_read_page_ranges_and_fork_order(self):
+        def read(tid, pages):
+            return {'type': 'tool_use', 'id': tid, 'name': 'Read',
+                    'input': {'file_path': '/private/document.pdf', 'pages': pages}}
+        first = assistant('m1', {}, content=[read('t1', '1-2')])
+        full = assistant('m2', {}, content=[read('t2', '3-4'), read('t3', '1-2')])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / 'a.jsonl', first)
+            write(root / 'b.jsonl', first, full)
+            write(root / 'c.jsonl', first, full)
+            report = analyse(root)
+            self.assertEqual(report['repeated_exact_read_calls'], 1)
+            self.assertEqual(report['unique_tool_calls'], 3)
+            (root / 'a.jsonl').rename(root / 'z.jsonl')
+            self.assertEqual(analyse(root), report)
+
+    def test_conflicting_or_unsupported_tool_metadata_is_not_exact(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            read = {'type': 'tool_use', 'id': 't1', 'name': 'Read', 'input': {'file_path': '/private/file', 'pages': '1'}}
+            write(root / 'a.jsonl', assistant('m1', {}, content=[read, dict(read, id='t2'),
+                  dict(read, id='t3', input={'file_path': '/private/file', 'pages': '1', 'unknown': True}),
+                  {'type': 'tool_use', 'id': 'ambiguous', 'name': 'Agent'}]),
+                  assistant('m2', {}, content=[dict(read, input={'pages': '2'}),
+                  {'type': 'tool_use', 'id': 'ambiguous', 'name': 'Bash'}]))
+            report = analyse(root)
+            self.assertEqual(report['scan']['unresolved_read_calls'], 2)
+            self.assertEqual(report['tool_calls_by_kind']['ambiguous'], 1)
+            self.assertEqual(report['repeated_exact_read_calls'], 0)
+            self.assertEqual(report['delegation_tool_calls'], 0)
+
+    def test_model_and_tool_aliases_are_not_exported(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / 'a.jsonl', assistant('m1', {}, model='claude-private-internal-alias',
+                  content=[{'type': 'tool_use', 'id': 't1', 'name': 'mcp__private__tool'}]),
+                  assistant('m2', {}, model='claude-opus-private-alias'),
+                  assistant('m3', {}, model='claude-3-5-sonnet-20241022'))
+            report = analyse(root)
+            self.assertEqual({g['model'] for g in report['groups']}, {'unknown', 'claude-opus', 'claude-sonnet'})
+            self.assertEqual(report['tool_calls_by_kind'], {'other': 1})
+            self.assertNotIn('private', json.dumps(report))
+            self.assertNotIn('20241022', json.dumps(report))
+
 
 if __name__ == '__main__':
     unittest.main()
