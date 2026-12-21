@@ -29,14 +29,14 @@ Honor plan-only requests. This policy supersedes older blanket plan-first, file-
 
 ## Verification and delivery
 
-Use relevant skills; verify affected behavior and inspect actual evidence. Report failed/skipped/blocked/inconclusive checks with reasons; stop at completion. Required dev QA and evidence precede PR text and delivery, including drafts; follow qa-planner, create-pr and memory/feedback_qa_before_pr.md. No unapproved shared-environment writes.
+Use relevant skills; verify affected behavior and inspect actual evidence. Report failed/skipped/blocked/inconclusive checks with reasons; stop at completion. For changed behaviour, follow testing, including regression coverage or justification. Follow create-pr's independent-review gate for implementation delivery at every depth. Required dev QA and evidence precede PR text and delivery, including drafts; follow qa-planner, create-pr and memory/feedback_qa_before_pr.md. No unapproved shared-environment writes.
 
 ## Delegation and models
 
-Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval; coordinator owns results. Follow personas for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
+Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval, and respect any lower applicable project limit; coordinator owns results. Follow personas for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
 
 ## Priority
 
-Safety, permissions, correctness and authorization > explicit task/approved scope > global policy > applicable project rules > skills > style. Escalate material conflicts. Skills own procedures.
+Safety, permissions, correctness and authorization > explicit task/approved scope > global policy > applicable project rules > skills > style. Applicable project rules may specialize engineering defaults and impose stricter constraints (including concurrency); they cannot expand authority or weaken safety, correctness or mandatory gates. Escalate material conflicts. Skills own procedures.
 
 @MEMORY.md
