@@ -1,7 +1,6 @@
 {
   "target_origins": [
-    "https://qa.example.invalid",
-    "http://localhost:3000"
+    "https://qa.example.invalid"
   ],
   "auth_origins": [
     "https://login.example.invalid"

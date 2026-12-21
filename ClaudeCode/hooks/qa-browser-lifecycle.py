@@ -109,7 +109,7 @@ def origin(value, origin_only=False):
         host, port = u.hostname or '', u.port
     except ValueError:
         raise ValueError('invalid QA URL authority') from None
-    require(valid_host(host) and not u.username and not u.password and
+    require(u.netloc.isascii() and valid_host(host) and not u.username and not u.password and
             (port is None or 1 <= port <= 65535) and
             u.netloc.lower() == host + (':' + str(port) if port is not None else ''),
             'invalid QA URL authority')
@@ -146,6 +146,7 @@ def load_policy(project):
             all(isinstance(data[k], list) and all(isinstance(x, str) for x in data[k])
                 for k in fields) and data['target_origins'],
             'invalid QA policy; explicit target, auth and production lists required')
+    require(all(h.isascii() for h in data['production_hosts']), 'invalid production host in QA policy')
     hosts = sorted(set(h.lower() for h in data['production_hosts']))
     require(all(valid_host(h) for h in hosts), 'invalid production host in QA policy')
     targets = sorted(set(origin(x, origin_only=True) for x in data['target_origins']))

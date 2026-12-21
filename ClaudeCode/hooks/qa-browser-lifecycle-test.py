@@ -278,6 +278,8 @@ class LifecycleTest(unittest.TestCase):
                    '{"target_origins":[],"auth_origins":[],"production_hosts":[]}',
                    '{"target_origins":["https://qa.example.test"],"target_origins":["https://prod.example.test"],"auth_origins":[],"production_hosts":[]}',
                    json.dumps(dict(self.policy, target_origins=['https://*.example.test'])),
+                   json.dumps(dict(self.policy, target_origins=['https://\u212aa.example.test'])),
+                   json.dumps(dict(self.policy, production_hosts=['\u212a.example.test'])),
                    json.dumps(dict(self.policy, target_origins=['https://qa.example.test/path'])),
                    json.dumps(dict(self.policy, target_origins=['http://qa.example.test'])),
                    json.dumps(dict(self.policy, target_origins=['https://sub.prod.example.test'])),
