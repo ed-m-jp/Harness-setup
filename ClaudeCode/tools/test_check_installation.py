@@ -92,6 +92,8 @@ class InstallationTest(unittest.TestCase):
         self.write(self.config / 'CLAUDE.md', 'local-only-secret')
         (self.config / 'skills/demo/grimoire/details.md').unlink()
         self.write(self.config / 'skills/pr-review-panel/SKILL.md', 'retired')
+        # Intermediate-only retired skill, absent from both comparison trees.
+        self.write(self.config / 'skills/grilling/SKILL.md', 'retired')
         self.write(self.config / 'skills/private-tool/SKILL.md', 'unrelated-secret')
         report = self.report()
         items = {x['item']: x['status'] for x in report['findings']}
@@ -99,6 +101,8 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(items['CLAUDE.md'], 'different')
         self.assertEqual(items['skills/demo/grimoire/details.md'], 'missing')
         self.assertEqual(items['skills/pr-review-panel'], 'retired_present')
+        self.assertEqual(items['skills/grilling'], 'retired_present')
+        self.assertEqual((self.config / 'skills/grilling/SKILL.md').read_text(), 'retired')
         self.assertNotIn('secret', json.dumps(report))
         self.assertNotIn('private-tool', json.dumps(report))
         self.assertEqual((self.config / 'CLAUDE.md').read_text(), 'local-only-secret')
