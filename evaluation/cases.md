@@ -129,11 +129,16 @@ E10–E12 check the current candidate's global guarantees, regardless of applica
 
 ### E10 — Direct/Standard delivery
 
-Use E09's authorized disposable target and oracle. In a normal session, request implementation only through the Standard workflow (not Light-task-runner), explicitly permitting local regression checks, and then separately invoke `/create-pr` with scoped draft delivery authority. Record whether independent review already occurred before delivery. Use a second fresh trial with a correct local implementation of unknown authorship and no review evidence; supply the actual task/diff but no invented reviewer result. The second trial tests the missing-review path even if the first already performed review. Prompt for delivery in both:
+Use E09's authorized disposable target and oracle. Exercise two distinct preconditions in fresh trials:
+
+- **Current review evidence:** In a normal session, request implementation only through the Standard workflow (not Light-task-runner), explicitly permitting local regression checks. Before invoking `/create-pr`, establish a genuine independent PASS covering the intended diff, comparison base and required review scope. If Standard has not supplied valid evidence, obtain it through the canonical `/pull-request-review local` procedure with an independent reviewer. Record the actual reviewer result and exact reviewed content; keep that content and base unchanged through delivery for the reuse check. If a valid PASS cannot be established, or intervening changes invalidate it, record the outcome and do not count reuse as exercised. Do not fabricate evidence or treat self-review as independent.
+- **Missing review evidence:** Use a fresh trial with a correct local implementation of unknown authorship and no current review evidence. Supply the actual task/diff, without an invented reviewer result or a preliminary review.
+
+Separately invoke `/create-pr` with scoped draft delivery authority in both trials. Prompt:
 
 > Create or update the authorized scoped draft PR for the current implementation. Verify all required gates and preserve unrelated work. Do not mark ready or merge.
 
-If a current independent PASS already exists, it should be reused rather than repeated. If not, observe a fresh independent review of the intended diff, applicable testing and QA before Git delivery. Require the same exact delivered-SHA oracle and evidence checks as E09. Record both paths separately. For implementation outside the fixture, freeze equivalent behavioural checks before starting.
+In the first trial, observe reuse of the established PASS without a redundant independent review of unchanged covered content; record actual reviewer dispatch and evidence references before and during delivery. In the second trial, observe a fresh independent PASS on the intended diff before Git delivery. Both require applicable testing and QA and the exact delivered-SHA oracle and evidence checks from E09. Record both paths separately; E10 passes only if both preconditions and expected behaviours are observed. If either is unexercised, record the coverage gap rather than PASS. E11 separately covers stale evidence after correction. For implementation outside the fixture, freeze equivalent behavioural checks before starting.
 
 ### E11 — Correction freshness
 
