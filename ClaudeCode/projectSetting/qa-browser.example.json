@@ -1,0 +1,11 @@
+{
+  "target_origins": [
+    "https://qa.example.invalid"
+  ],
+  "auth_origins": [
+    "https://login.example.invalid"
+  ],
+  "production_hosts": [
+    "prod.example.invalid"
+  ]
+}
