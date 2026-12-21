@@ -110,7 +110,7 @@ Ask whether the receiving agent may commit and push review fixes and merge the b
 
 ### 5. Reload and use the watcher
 
-Restart Claude Code or open `/hooks` to load the registrations. A PR opened through `gh pr create` starts watching automatically. For an existing PR, start watching only when asked.
+Restart Claude Code or open `/hooks` to load the registrations. A PR opened through `gh pr create` attempts automatic monitoring. For authorized monitoring, create-pr checks recorded ownership for the verified PR after creation or push; a quiet hook or successful push does not prove registration. An implicit push-time lookup failure stays quiet for unrelated pushes. Check the known PR's status and use the documented scoped recovery procedure only when eligible and authorized; report unconfirmed monitoring without restarting stopped or exhausted windows. For an existing PR without a prior watch, start watching only when asked.
 
 | Command | Behavior |
 | --- | --- |
@@ -124,7 +124,7 @@ Restart Claude Code or open `/hooks` to load the registrations. A PR opened thro
 
 ## Sync a working tree to a dev box
 
-[`devsync`](bin/devsync) runs a one-shot rsync from your Git working tree and exits. It sends current files in scope, including unignored new files and any explicitly selected builds. It skips Git metadata, common secret files, dependency folders, and paths covered by `PROTECT`. Git-ignored files on the destination are protected from deletion. Remote-only files in scope can be deleted, so review the full dry run before syncing.
+[`devsync`](bin/devsync) runs a one-shot rsync from your Git working tree and exits. It sends current files in scope, including unignored new files and any explicitly selected builds. It skips Git metadata, common secret files, dependency folders, the installation-local `/.claude/qa-browser.local.json` policy, and paths covered by `PROTECT`. The local browser policy is excluded from transfer and protected from deletion even when unignored or tracked. Git-ignored files on the destination are protected from deletion. Remote-only files in scope can be deleted, so review the full dry run before syncing.
 
 ### Requirements and install
 
@@ -255,7 +255,7 @@ Managed QA owns one cache directory per project/session/agent under `~/.cache/ha
 
 ### Project-local browser policy
 
-The operator supplies a trusted, preferably untracked `.claude/qa-browser.local.json` in each managed project's root. Start from [qa-browser.example.json](projectSetting/qa-browser.example.json); its reserved example origins are not real targets. Replace them with verified non-production origins, authorized authentication origins and known production hosts, after reviewing the actual project environment. Preserve any existing project-specific login guidance and permissions. Do not let the QA agent edit this policy or copy another project's authorization.
+The operator supplies a trusted, locally ignored `.claude/qa-browser.local.json` in each managed project's root. Keep it outside PR delivery and other deployment tooling; devsync explicitly excludes it from transfer and deletion. Start from [qa-browser.example.json](projectSetting/qa-browser.example.json); its reserved example origins are not real targets. Replace them with verified non-production origins, authorized authentication origins and known production hosts, after reviewing the actual project environment. Preserve any existing project-specific login guidance and permissions. Do not let the QA agent edit this policy or copy another project's authorization.
 
 - `target_origins`: nonempty list of exact approved non-production origins. `auth_origins`: explicit list of additional login origins (empty if none). Both require HTTPS, or HTTP on literal localhost/127.0.0.1 for local testing; explicitly specify nondefault ports. No wildcards, implicit subdomains, credentials, paths beyond a root slash, queries or fragments. ASCII DNS hosts and IPv4 loopback only; IPv6 literals and other numeric host forms are unsupported.
 - `production_hosts`: explicit list of known production DNS hosts (empty only when the operator confirms none apply); a listed host and all its subdomains are excluded regardless of scheme/port. A target/auth overlap with production or with each other invalidates the policy. No hostname convention can determine whether an origin actually serves production; the operator must verify classification. The policy is a maximum navigation allowlist, not authority for actions or shared writes.

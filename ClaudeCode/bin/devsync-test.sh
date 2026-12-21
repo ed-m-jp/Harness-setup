@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Isolated devsync transfer regression; fake rsync/ssh, no network or real dev box.
+# Isolated devsync transfer regression; fake partial failures and real local rsync, no network or real dev box.
 set -euo pipefail
+# The installed rsync is already a devsync prerequisite. Retain its path
+# before substituting fixture commands.
+real_rsync=$(command -v rsync)
 script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/devsync"
 root=$(mktemp -d)
 trap 'rm -r -- "$root"' EXIT
@@ -84,3 +87,50 @@ export FAKE_SSH_EXIT=19
 run --reconcile-dependencies composer --reconcile-dependencies npm:.
 [[ "$actual" == 19 && "$output" != *"Synced "* && "$output" == *"--reconcile-dependencies composer"* && "$output" == *"--reconcile-dependencies npm:."* ]]
 printf 'PASS: failed dependency installation is not a successful deployment\n'
+
+# Use the real filter engine for the policy exclusion. Redirect only the
+# exact fixture remote endpoint to a temporary local directory; no SSH.
+unset FAKE_SSH_EXIT
+export REAL_RSYNC="$real_rsync" LOCAL_DEST="$root/destination"
+mkdir -p .claude "$LOCAL_DEST/.claude"
+printf 'tracked guidance\n' > .claude/rules.md
+git add .claude/rules.md
+git -c user.name=test -c user.email=test@example.invalid commit -qm 'tracked configuration directory'
+printf 'local policy\n' > .claude/qa-browser.local.json
+if git check-ignore -q .claude/qa-browser.local.json; then
+  echo 'Fixture must use an unignored local policy' >&2
+  exit 1
+fi
+cp composer.json composer.lock package.json "$LOCAL_DEST/"
+printf 'obsolete\n' > "$LOCAL_DEST/.claude/obsolete.txt"
+cat > "$root/bin/rsync" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+[[ $# -ge 2 && "${args[$#-2]}" == ./ && "${args[$#-1]}" == fixture.invalid:code/fixture/ ]] || exit 99
+args[$#-1]="$LOCAL_DEST/"
+exec "$REAL_RSYNC" "${args[@]}"
+SH
+: > "$FAKE_SSH_LOG"
+run -n
+[[ "$actual" == 0 && "$output" == *"+ .claude/rules.md"* && "$output" == *"- .claude/obsolete.txt"* ]]
+[[ "$output" != *qa-browser.local.json* ]]
+run
+[[ "$actual" == 0 && ! -s "$FAKE_SSH_LOG" ]]
+[[ ! -e "$LOCAL_DEST/.claude/qa-browser.local.json" && ! -e "$LOCAL_DEST/.claude/obsolete.txt" ]]
+cmp .claude/rules.md "$LOCAL_DEST/.claude/rules.md"
+printf 'PASS: local QA policy is not uploaded; ordinary transfer/deletion still works\n'
+
+printf 'destination-owned policy\n' > "$LOCAL_DEST/.claude/qa-browser.local.json"
+run -n
+[[ "$actual" == 0 && "$output" != *qa-browser.local.json* ]]
+run
+[[ "$actual" == 0 && $(cat "$LOCAL_DEST/.claude/qa-browser.local.json") == 'destination-owned policy' ]]
+printf 'PASS: destination QA policy is not overwritten\n'
+
+rm -- .claude/qa-browser.local.json
+run -n
+[[ "$actual" == 0 && "$output" != *qa-browser.local.json* ]]
+run
+[[ "$actual" == 0 && ! -s "$FAKE_SSH_LOG" && $(cat "$LOCAL_DEST/.claude/qa-browser.local.json") == 'destination-owned policy' ]]
+printf 'PASS: destination-only QA policy is not deleted\n'

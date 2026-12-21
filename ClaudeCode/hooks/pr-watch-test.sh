@@ -274,6 +274,10 @@ mkdir -p "$ROOT/push-bin"
 cat >"$ROOT/push-bin/gh" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == pr && "$2" == view ]] || exit 99
+if [[ "${PR_WATCH_TEST_LOOKUP_FAIL:-0}" == 1 ]]; then
+  printf 'lookup attempted\n' > "$PR_WATCH_TEST_LOOKUP_LOG"
+  exit 1
+fi
 printf '%s\n' 'https://github.com/acme/widgets/pull/777'
 EOF
 chmod 700 "$ROOT/push-bin/gh"
@@ -283,6 +287,24 @@ PATH="$ROOT/push-bin:$PATH" run_hook "$(rearm_input "" test "git push origin HEA
 expect "push automatically re-arms" has "round 3/6"
 expect "push round only new item" jq -e 'map(.id)==["C6"]' "$D/round-3.json"
 expect "push retains notification history" jq -e '.seen|sort==["C1","C5","C6"]' "$D/state.json"
+
+# A failed implicit lookup cannot establish monitoring. Keep unrelated push
+# hooks quiet; the delivery caller verifies the known PR and recovers explicitly.
+CUR="push-lookup-failure"
+FOURTH=$(thread T7 C7 reviewer-next User)
+fx "{\"threads\":[$HUMAN,$SECOND,$THIRD,$FOURTH]}" >"$CASE/fx0.json"
+before=$(cat "$D/state.json")
+PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_LOOKUP_FAIL=1 PR_WATCH_TEST_LOOKUP_LOG="$CASE/lookup-failed" run_hook "$(rearm_input "" test "git push origin HEAD:refs/heads/pr-branch")"
+expect "implicit lookup was attempted and failed" test -s "$CASE/lookup-failed"
+expect "unavailable implicit lookup remains quiet" test "$CODE" = 0 -a -z "$OUT"
+expect "failed lookup preserves state and notification history" test "$(cat "$D/state.json")" = "$before"
+OUT=$(state_cmd status); CODE=$?
+expect "known PR is reported unarmed" has "$URL round=3 window=3/6 exhausted=false stopped=false armed=false"
+response=$(state_cmd rearm "$URL") || exit 1
+run_hook "$(rearm_input "$response" test "bash $HOOK rearm \"$URL\"")"
+expect "explicit recovery delivers next notification" has "round 4/6"
+expect "recovery delivers only unseen feedback" jq -e 'map(.id)==["C7"]' "$D/round-4.json"
+expect "recovery retains previous notification history" jq -e '.seen|sort==["C1","C5","C6","C7"]' "$D/state.json"
 
 
 CMD="ls -la" run_case overlapping 0 '[]' -- '{}'
