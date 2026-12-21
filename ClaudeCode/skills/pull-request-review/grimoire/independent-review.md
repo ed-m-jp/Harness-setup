@@ -12,7 +12,7 @@ Use the resolved repository and target from the core. Reuse already collected co
 
 ## Dispatch
 
-Use native fresh Agent calls (not a fork of the implementation conversation), parallel when valuable. Use the configured agent models/efforts unchanged. Core selects risk and required independence; explicit full-panel uses all five. For a fresh general review use pr-reviewer-code in general mode; it covers correctness, security, regressions, edge cases, architecture, test gaps and performance as applicable. In specialist mode it retains its architecture/code focus.
+Use native fresh Agent calls (not a fork of the implementation conversation), parallel when valuable and within the stricter applicable concurrency limit, accounting for already active agents. For required full-panel coverage use successive bounded batches when needed, never omit a specialist to fit a concurrent cap. Use the configured agent models/efforts unchanged. Core selects risk and required independence; explicit full-panel uses all five. For a fresh general review use pr-reviewer-code in general mode; it covers correctness, security, regressions, edge cases, architecture, test gaps and performance as applicable. In specialist mode it retains its architecture/code focus.
 
 | Agent | Responsibility |
 | --- | --- |

@@ -14,7 +14,7 @@ The hook observes; the existing main agent owns decisions, corrections and deliv
 
 ## Correct
 
-Use existing standing PR-watch permission; ask first if absent. Follow applicable testing, independent review and QA rules. Do not broaden scope or modify unrelated work.
+Verify separately recorded standing PR-watch permission for the repository and intended actions; ask first if absent or insufficient. A wake or reusable memory note is not a grant. Follow applicable testing, independent review and QA rules. Do not broaden scope or modify unrelated work.
 
 - Comments: fix valid ones. Bot threads: reply with the fix or evidence-based rejection and resolve. HUMAN threads/comments: never reply, react or resolve; draft a short reply for Edward (SHA if fixed, reason otherwise).
 - CI/CD: inspect actual job logs. An Actions /runs/<id> check URL identifies a job; obtain its run_id via `gh api --hostname github.com repos/<owner>/<repo>/actions/jobs/<id> --jq .run_id`, then `gh run view <run-id> --repo github.com/<owner>/<repo> --log-failed`. Fix PR-caused lint, type, build and test failures; reproduce locally when practical. Rerun a flaky failed job once; reconcile prior attempts. Report unrelated/base failures.
@@ -26,6 +26,6 @@ Prefer current context and direct trivial corrections. Delegate via the native A
 
 Before Git mutations verify the current PR identity and checkout, correct head branch, local HEAD and intended changes. Before push re-read current PR head and exact remote branch SHA; confirm expected remote revision and that the correction descends from it. If changed unexpectedly, reassess or stop. Repeat the assessment's push repository and destination ref verification immediately before pushing. Use an explicit `git push <verified-remote> HEAD:refs/heads/<head-ref>` with safely quoted arguments. Do not switch branches silently.
 
-Commit only correction files, no git add -A or Co-Authored-By trailer. Verify actual checks and independent review as applicable before delivery. Never automatically edit PR title, description or Test Plan; never mark ready or merge. Reconcile external actions before repeating them.
+Commit only correction files, no git add -A or Co-Authored-By trailer. Verify actual checks and required QA before delivery. Apply create-pr's current independent-review gate to self-authored or unknown-authorship correction content, including conflict resolutions; use the exact intended scope and comparison base. Reuse valid evidence and refresh affected review after corrections. A missing, stale, FAIL or BLOCKED required review stops the push. Never automatically edit PR title, description or Test Plan; never mark ready or merge. Reconcile external actions before repeating them.
 
 Report one short line per item (fixed + SHA, or not fixed + reason), with human draft replies and any unresolved input. A push re-arms the watcher; if no push is needed and the round is handled, explicitly rearm using `bash ~/.claude/hooks/pr-watch.sh rearm <url>`. Respect stopped state, six-round cap and user stop requests; do not rearm unresolved work just to repeat it.
