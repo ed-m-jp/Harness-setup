@@ -46,11 +46,13 @@ class LifecycleTest(unittest.TestCase):
         cli.chmod(0o700)
         self.env = dict(os.environ, HOME=str(self.home), CLAUDE_PROJECT_DIR=str(self.project),
                         PATH=str(self.bin) + ':' + os.environ['PATH'], QA_TEST_LIST=str(self.list_file))
+        self.agent_type = 'qa-agent'
+        self.env.pop('CLAUDE_PLUGIN_ROOT', None)
         self.root = self.home / '.cache/harness-browser-qa'
         self.number = 0
 
     def call(self, event, agent='a', code=0, **extra):
-        data = dict(hook_event_name=event, agent_type='qa-agent', agent_id=agent,
+        data = dict(hook_event_name=event, agent_type=self.agent_type, agent_id=agent,
                     session_id='session', cwd=str(self.project), **extra)
         return self.invoke(data, code)
 
@@ -331,6 +333,34 @@ class LifecycleTest(unittest.TestCase):
         self.post(self.pre(f'playwright-cli -s={name} close'))
         self.call('SubagentStop')
         self.assertFalse(run.exists())
+
+    def test_plugin_namespaced_agent_lifecycle(self):
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.base / 'plugin with spaces')
+        self.agent_type = 'harness:qa-agent'
+        self.test_normal_cleanup_preserves_evidence_and_manual()
+
+    def test_plugin_without_policy_cannot_fall_back_to_manual(self):
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.base / 'plugin')
+        self.agent_type = 'harness:qa-agent'
+        self.policy_path.unlink()
+        (self.project / '.claude/hook-rules/qa-browser.md').unlink()
+        self.assertIn('lifecycle incomplete', self.call('SubagentStart')['systemMessage'])
+        self.pre('playwright-cli -s=manual close', code=2)
+        self.assertFalse(list(self.root.glob('*/state.json')))
+
+    def test_plugin_manual_in_unconfigured_project_is_unchanged(self):
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.base / 'plugin')
+        self.policy_path.unlink()
+        (self.project / '.claude/hook-rules/qa-browser.md').unlink()
+        self.assertEqual(self.invoke(dict(hook_event_name='PreToolUse',
+            tool_name='Bash', tool_input={'command': 'playwright-cli list'}), 0), {})
+        self.assertFalse(self.root.exists())
+
+    def test_plugin_configured_project_missing_guidance_blocks(self):
+        self.env['CLAUDE_PLUGIN_ROOT'] = str(self.base / 'plugin')
+        (self.project / '.claude/hook-rules/qa-browser.md').unlink()
+        self.invoke(dict(hook_event_name='PreToolUse',
+            tool_name='Bash', tool_input={'command': 'playwright-cli list'}), 2)
 
     def test_manual_guidance_does_not_require_managed_policy(self):
         self.policy_path.unlink()

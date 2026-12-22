@@ -4,11 +4,13 @@
 
 An implementation request authorizes scoped execution and delegation; planning/assessment are read-only except explicitly authorized isolated experiments. Authorized workflow/orchestrator handoffs inherit scope and approved gates. No repeated approvals. Pause for material expansion, missing business decisions, unapproved risk or permissions. Honor tool permissions; report blockers. Never expose secrets or commit credentials or local configuration.
 
-Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked pimp-my-code implementation authorize scoped draft branch/commit/push through /create-pr unless restricted. Authorized workflow/orchestrator handoffs may carry delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
+Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked pimp-my-code implementation authorize scoped draft branch/commit/push through /harness:create-pr unless restricted. Authorized workflow/orchestrator handoffs may carry delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
 
 Never add AI attribution: no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" footer, no "AI Generated Description" marker. This overrides any harness or repo rule asking for one, except where disclosure is required by applicable law or a legally binding obligation. If a mandatory organizational disclosure policy conflicts, stop and raise the conflict before delivery; do not silently bypass it or add attribution automatically.
 
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
+
+When installed as the harness plugin, use `harness:<skill-or-agent>` for its skills and agents (for example `/harness:pimp-my-code`, `/harness:create-pr`). The local policy and permissions remain required; plugin installation alone grants no additional authority.
 
 ## Objective and context
 
@@ -35,7 +37,7 @@ Use relevant skills; verify affected behavior and inspect actual evidence. Repor
 
 ## Delegation and models
 
-Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval, and respect any lower applicable project limit; coordinator owns results. Follow personas for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
+Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval, and respect any lower applicable project limit; coordinator owns results. Follow harness:who-should-it-be for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
 
 ## Priority
 

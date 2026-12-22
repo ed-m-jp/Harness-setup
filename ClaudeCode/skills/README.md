@@ -11,7 +11,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 | [`interview-planner`](interview-planner/SKILL.md) | Clarify requirements and produce evidence-driven plans with checkable completion gates. | Request a plan or use for Deep work; no implementation. Deep plans require approval. |
 | [`pimp-my-code`](pimp-my-code/SKILL.md) | Deliver clear, low-risk tasks through implementation, independent review, QA and a scoped draft PR. | Invoke for authorized Light delivery; delegated use inherits authority. Implementation-only scope stops at verified changes. |
 | [`workflow`](workflow/SKILL.md) | Execute scoped changes and approved plans with observable completion criteria. | Used during implementation; handles phases, regression checks and completion. |
-| [`personas`](personas/SKILL.md) | Choose models and reasoning effort based on task complexity and delegation value. | Consult when selecting models or delegating; does not switch the running session automatically. |
+| [`who-should-it-be`](who-should-it-be/SKILL.md) | Choose models and reasoning effort based on task complexity and delegation value. | Consult when selecting models or delegating; does not switch the running session automatically. |
 
 ## Engineering standards
 
@@ -57,17 +57,17 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 ## Common commands
 
 ```text
-/interview-planner <task>
-/pimp-my-code <task>
-/pull-request-review local
-/pull-request-review local staged-only
-/pull-request-review <PR URL>
-/qa-planner <task or PR>
-/create-pr
-/harness-audit reflect
-/harness-audit history <authorized scope>
-/harness-audit compare <baseline and candidate>
-/context-audit
+/harness:interview-planner <task>
+/harness:pimp-my-code <task>
+/harness:pull-request-review local
+/harness:pull-request-review local staged-only
+/harness:pull-request-review <PR URL>
+/harness:qa-planner <task or PR>
+/harness:create-pr
+/harness:harness-audit reflect
+/harness:harness-audit history <authorized scope>
+/harness:harness-audit compare <baseline and candidate>
+/harness:context-audit
 ```
 
 A typical authorized Light delivery coordinates workflow, testing, local independent review, QA and create-pr; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).

@@ -399,5 +399,8 @@ expect "fork head repository is passed as data" has '"headRepository":"fork/widg
 expect "base repository is identified by PR URL" has "$URL"
 expect "base ref is passed as data" has '"baseRefName":"master"'
 git -C "$REPO" remote set-url origin https://github.com/acme/widgets.git
+run_case plugin-handler 0 '[]' "CLAUDE_PLUGIN_ROOT=$ROOT/plugin with spaces" -- "{\"threads\":[$HUMAN]}"
+expect "plugin hook wakes namespaced handler" has "Invoke /harness:pr-watch-handler in this session"
+expect "plugin notification preserves round evidence" jq -e 'map(.id)==["C1"]' "$D/round-1.json"
 echo "$PASS passed, $FAIL failed"
 (( FAIL == 0 ))

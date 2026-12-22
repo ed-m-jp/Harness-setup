@@ -37,7 +37,7 @@ Resolve the requested scope and workload from available evidence. Audit read-onl
 4. Ignore constant-factor noise unless it is on a hot path and causes measurable memory pressure. Do not report style preferences as Big O findings.
 5. Validate every finding against direct code evidence. Cite the file, function, and lines or code shape that prove the growth pattern.
 6. Challenge the findings before finalizing:
-   - For broad or consequential audits, use the existing `pr-reviewer-bigo` agent for an independent scoped challenge when available and justified by global delegation policy. Explicitly brief it in standalone audit mode with the scope, reviewed revision and workload: include existing problems, not only regressions; ask it to find missed issues and challenge evidence and estimates. For small audits, challenge directly; label the validation method accurately.
+   - For broad or consequential audits, use the existing `harness:pr-reviewer-bigo` agent for an independent scoped challenge when available and justified by global delegation policy. Explicitly brief it in standalone audit mode with the scope, reviewed revision and workload: include existing problems, not only regressions; ask it to find missed issues and challenge evidence and estimates. For small audits, challenge directly; label the validation method accurately.
    - Reconcile against the actual code, removing duplicates and unsupported findings. Report unavailable independent validation rather than claiming it occurred.
 
 ## Complexity Rules
