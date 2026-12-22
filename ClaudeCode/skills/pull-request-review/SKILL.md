@@ -6,7 +6,7 @@ argument-hint: "[full-panel] [local|pr-number|pr-url] [staged-only] [--comment]"
 
 # Code review
 
-Find actionable introduced, worsened or newly reachable defects with evidence. Read [finding format](references/finding-format.md) for shared rules, severity and reporting. Review and all reviewer subagents are read-only; the authorized caller owns corrections. No tests, builds, source/index edits, memory updates, live infrastructure or GitHub writes during review. Only the main session may publish approved comments in the separate optional phase below. Scoped private scratch data and authorized review fetches are allowed.
+Find actionable introduced, worsened or newly reachable defects with evidence. Read [finding format](references/finding-format.md) at `${CLAUDE_PLUGIN_ROOT}/skills/pull-request-review/references/finding-format.md` for shared rules, severity and reporting. Review and all reviewer subagents are read-only; the authorized caller owns corrections. No tests, builds, source/index edits, memory updates, live infrastructure or GitHub writes during review. Only the main session may publish approved comments in the separate optional phase below. Scoped private scratch data and authorized review fetches are allowed.
 
 ## Target and context
 
@@ -21,7 +21,7 @@ Use the requested target or unambiguous caller context. Only review existing Git
 
 Classify review risk independently of implementation depth. Dispatch at least one fresh independent reviewer subagent through the native Agent tool for local post-implementation changes authored by this session or its implementation agents, or when local authorship is unknown. Self-review, a role change in the main session or reuse of an implementing agent does not satisfy this requirement. Direct review is acceptable for low-risk changes known to be independently authored. Independence does not require a full panel.
 
-- Light: direct if independence is not required; otherwise fresh general reviewer (pr-reviewer-code, Opus High).
+- Light: direct if independence is not required; otherwise fresh general reviewer (harness:pr-reviewer-code, Opus High).
 - Standard: typically 1–2 independent general or relevant specialist reviewers when justified; meet the independence requirement.
 - Deep: independent coverage of consequential risks, typically 2–5 relevant reviewers.
 - Explicit `full-panel`: dispatch all five domain reviewers, including on documentation/config changes. Adversary is separate and conditional.
