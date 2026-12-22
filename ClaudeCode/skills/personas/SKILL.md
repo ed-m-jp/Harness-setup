@@ -14,7 +14,7 @@ Work toward the task's objective and acceptance criteria. Planning, implementati
 | Mechanical edits; repository exploration | claude-sonnet-5-6 | medium |
 | Routine documentation; PR descriptions | claude-sonnet-5-6 | low |
 | Standard implementation | claude-sonnet-5-6 | high |
-| pimp-my-code | claude-opus-5-6 | medium |
+| pimp-my-code | claude-opus-5-6 | high |
 | Standard/deep planning; complex implementation; standard/code/logic/security/Big-O review; QA planning | claude-opus-5-6 | high |
 | Deep architecture; adversarial review | fable | high |
 | Edge-case review | claude-sonnet-5-6 | high |
