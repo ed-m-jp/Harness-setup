@@ -2,7 +2,7 @@
 name: pr-reviewer-security
 description: Reviews trust boundaries, authorization and security. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 ---
 

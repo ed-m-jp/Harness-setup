@@ -3,7 +3,7 @@ name: qa-agent-non-browser
 description: Independently verify a scoped non-browser QA brief, including API, job, configuration, build and documentation behaviour; return actual evidence to qa-planner.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Agent
-model: sonnet
+model: claude-sonnet-5-6
 effort: medium
 ---
 

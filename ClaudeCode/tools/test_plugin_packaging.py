@@ -21,12 +21,38 @@ class PluginPackaging(unittest.TestCase):
         self.assertEqual(market['plugins'][0]['name'], manifest['name'])
         self.assertNotIn('version', market['plugins'][0])
         self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 20)
+        routing = ROOT / 'skills/who-should-it-be/SKILL.md'
+        self.assertTrue(routing.is_file())
+        self.assertIn('\nname: who-should-it-be\n', routing.read_text())
+        self.assertFalse((ROOT / 'skills/personas').exists())
         self.assertEqual(len(list(ROOT.glob('agents/*.md'))), 8)
         self.assertFalse((ROOT / 'settings.json').exists())
         for name in ('local/settings.example.json', 'projectSetting/settings.json'):
             self.assertNotIn('hooks', json.loads((ROOT / name).read_text()))
         settings = json.loads((ROOT / 'local/settings.example.json').read_text())
         self.assertEqual(settings['attribution'], {'commit': '', 'pr': ''})
+
+    def test_model_allocation(self):
+        assignments = {
+            'pr-reviewer-code': ('claude-opus-5-6', 'high'),
+            'pr-reviewer-logic': ('claude-opus-5-6', 'high'),
+            'pr-reviewer-security': ('claude-opus-5-6', 'high'),
+            'pr-reviewer-bigo': ('claude-opus-5-6', 'high'),
+            'pr-reviewer-edgecase': ('claude-sonnet-5-6', 'high'),
+            'pr-reviewer-adversary': ('fable', 'high'),
+            'qa-agent': ('claude-sonnet-5-6', 'medium'),
+            'qa-agent-non-browser': ('claude-sonnet-5-6', 'medium'),
+        }
+        for name, (model, effort) in assignments.items():
+            fields = (ROOT / 'agents' / (name + '.md')).read_text().split('---')[1]
+            self.assertRegex(fields, r'(?m)^model: ' + re.escape(model) + r'$')
+            self.assertRegex(fields, r'(?m)^effort: ' + effort + r'$')
+        settings = json.loads((ROOT / 'local/settings.example.json').read_text())
+        self.assertEqual(settings['model'], 'claude-opus-5-6')
+        self.assertEqual(settings['modelSettings']['claude-opus-5-6']['effortLevel'], 'high')
+        self.assertEqual(settings['modelSettings']['claude-sonnet-5-6']['effortLevel'], 'medium')
+        self.assertNotIn('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', settings.get('env', {}))
+        self.assertNotIn('CLAUDE_CODE_EFFORT_LEVEL', settings.get('env', {}))
 
     def test_native_hooks(self):
         data = json.loads((ROOT / 'hooks/hooks.json').read_text())['hooks']

@@ -37,7 +37,7 @@ Use relevant skills; verify affected behavior and inspect actual evidence. Repor
 
 ## Delegation and models
 
-Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval, and respect any lower applicable project limit; coordinator owns results. Follow personas for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
+Quality first. Delegate only when independence, specialization, safe parallel work or better reasoning justifies fresh context. Give scoped briefs and success criteria. At most seven concurrent subagents without explicit approval, and respect any lower applicable project limit; coordinator owns results. Follow harness:who-should-it-be for native model/effort routing and escalation; prefer existing context, respect user choices and report material fallbacks. No automatic fast mode or claimed prompt-based model switches. Main-session persona tags optional; preserve specialist formats.
 
 ## Priority
 

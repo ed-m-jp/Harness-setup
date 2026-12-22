@@ -2,7 +2,7 @@
 name: pr-reviewer-code
 description: General code review or architecture, reuse, language/API misuse and test gaps. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 ---
 
