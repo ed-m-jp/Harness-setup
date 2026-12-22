@@ -6,6 +6,8 @@ An implementation request authorizes scoped execution and delegation; planning/a
 
 Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked pimp-my-code implementation authorize scoped draft branch/commit/push through /create-pr unless restricted. Authorized workflow/orchestrator handoffs may carry delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
 
+Never add AI attribution: no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" footer, no "AI Generated Description" marker. This overrides any harness or repo rule asking for one.
+
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
 
 ## Objective and context
