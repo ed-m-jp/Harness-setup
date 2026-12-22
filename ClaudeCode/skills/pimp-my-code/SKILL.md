@@ -1,10 +1,10 @@
 ---
-name: light-task-runner
+name: pimp-my-code
 description: Autonomous task-to-draft-PR delivery for clear, low-risk implementation tasks. User invocation authorizes scoped draft delivery; delegated runs inherit caller authority.
 argument-hint: '[ticket or task]'
 ---
 
-# Light Task Runner
+# Pimp My Code
 
 ## Goal
 

@@ -14,7 +14,7 @@ Work toward the task's objective and acceptance criteria. Planning, implementati
 | Mechanical edits; repository exploration | sonnet | medium |
 | Routine documentation; PR descriptions | sonnet | low |
 | Standard implementation | sonnet | high |
-| Light-task-runner | opus | medium |
+| pimp-my-code | opus | medium |
 | Standard planning; complex implementation; standard/code/logic/security/Big-O review; QA planning | opus | high |
 | Deep architecture; adversarial review | fable | high |
 | Edge-case review | sonnet | high |

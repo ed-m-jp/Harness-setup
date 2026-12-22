@@ -5,7 +5,7 @@ description: Execute scoped engineering changes and approved plans with observab
 
 # Engineering Workflow
 
-Use the global objective/context requirements and execution depth. Reuse valid plans. interview-planner owns planning; light-task-runner owns autonomous Light delivery; create-pr owns PR operations.
+Use the global objective/context requirements and execution depth. Reuse valid plans. interview-planner owns planning; pimp-my-code owns autonomous Light delivery; create-pr owns PR operations.
 
 ## Execution
 

@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: Create or update a scoped draft pull request when delivery is authorized under the global policy, including explicit Light-task-runner invocation.
+description: Create or update a scoped draft pull request when delivery is authorized under the global policy, including explicit pimp-my-code invocation.
 ---
 
 Deliver one authorized, scoped draft PR. Follow CLAUDE.md authority; automatic skill selection grants none. Never mark ready, merge, force push, commit unrelated work, credentials, .qa-evidence/ or .playwright-cli/. No broad staging (git add -A, -u, . or directories). No Co-Authored-By, Generated with Claude Code footer, AI Generated Description marker or AI tagline.
