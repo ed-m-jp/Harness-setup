@@ -34,6 +34,7 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 
 ```text
 /harness:pimp-my-code <task>
+/harness:who-should-it-be
 /harness:interview-planner <task>
 /harness:pull-request-review local
 /harness:pull-request-review local staged-only

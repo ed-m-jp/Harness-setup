@@ -21,6 +21,10 @@ class PluginPackaging(unittest.TestCase):
         self.assertEqual(market['plugins'][0]['name'], manifest['name'])
         self.assertNotIn('version', market['plugins'][0])
         self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 20)
+        routing = ROOT / 'skills/who-should-it-be/SKILL.md'
+        self.assertTrue(routing.is_file())
+        self.assertIn('\nname: who-should-it-be\n', routing.read_text())
+        self.assertFalse((ROOT / 'skills/personas').exists())
         self.assertEqual(len(list(ROOT.glob('agents/*.md'))), 8)
         self.assertFalse((ROOT / 'settings.json').exists())
         for name in ('local/settings.example.json', 'projectSetting/settings.json'):

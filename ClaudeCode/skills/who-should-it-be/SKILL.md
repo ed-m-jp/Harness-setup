@@ -1,5 +1,5 @@
 ---
-name: personas
+name: who-should-it-be
 description: Quality-first model and effort allocation for engineering tasks and justified delegation.
 ---
 
