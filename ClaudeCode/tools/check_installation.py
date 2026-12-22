@@ -15,7 +15,8 @@ PREVIOUS = ('88d2b08129bafc3e6bdc46c183d9f07c604cba1f',
             'c5b70064465968453ac5afabe072803cc495ca97',
             'ccf4ef11dd12da6793b40abcf048ca6e03dd7123')
 RETIRED = ('skills/grill-me', 'skills/grilling', 'skills/pr-review-panel', 'skills/review-handoff',
-           'skills/context-audit/grimoire/session-history.md', 'hooks/pr-default-reviewers.sh')
+           'skills/context-audit/grimoire/session-history.md', 'hooks/pr-default-reviewers.sh',
+           'skills/light-task-runner')
 LIMIT = 4 * 1024 * 1024
 OK = {'match', 'optional_missing', 'configured', 'not_configured'}
 

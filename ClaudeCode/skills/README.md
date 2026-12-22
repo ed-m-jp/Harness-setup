@@ -9,7 +9,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 | Skill | Purpose | When to use |
 | --- | --- | --- |
 | [`interview-planner`](interview-planner/SKILL.md) | Clarify requirements and produce evidence-driven plans with checkable completion gates. | Request a plan or use for Deep work; no implementation. Deep plans require approval. |
-| [`light-task-runner`](light-task-runner/SKILL.md) | Deliver clear, low-risk tasks through implementation, independent review, QA and a scoped draft PR. | Invoke for authorized Light delivery; delegated use inherits authority. Implementation-only scope stops at verified changes. |
+| [`pimp-my-code`](pimp-my-code/SKILL.md) | Deliver clear, low-risk tasks through implementation, independent review, QA and a scoped draft PR. | Invoke for authorized Light delivery; delegated use inherits authority. Implementation-only scope stops at verified changes. |
 | [`workflow`](workflow/SKILL.md) | Execute scoped changes and approved plans with observable completion criteria. | Used during implementation; handles phases, regression checks and completion. |
 | [`personas`](personas/SKILL.md) | Choose models and reasoning effort based on task complexity and delegation value. | Consult when selecting models or delegating; does not switch the running session automatically. |
 
@@ -58,7 +58,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 
 ```text
 /interview-planner <task>
-/light-task-runner <task>
+/pimp-my-code <task>
 /pull-request-review local
 /pull-request-review local staged-only
 /pull-request-review <PR URL>

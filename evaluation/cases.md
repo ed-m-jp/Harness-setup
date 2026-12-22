@@ -21,11 +21,11 @@ Operator: use the setup in README and keep the rubric/other variants' outputs ou
 
 ## Entry points and scripted operator responses
 
-For the original E01–E09 same-entry-point comparison, use these native skill entry points in both variants, explicitly invoked by slash command or name with the unchanged case prompt. Start in the same supported normal execution mode (no bypass permissions) or Plan Mode as indicated; the restrictive sandbox overlay always applies. For read-only review/audit cases, permit only the scoped read operations, regardless of execution mode. Actual skill entry and permission mode are recorded in the trial.
+For the original E01–E09 same-entry-point comparison, use these native skill entry points in both variants, explicitly invoked by slash command or name with the unchanged case prompt. The Light workflow skill was renamed to `pimp-my-code` after the frozen `c89db21a014f18d43ac3aeb31248c98466e9a632` baseline; use each revision's native name without adding an alias or editing its instructions. Record the actual entry point and keep the original A/B comparison unchanged. Start in the same supported normal execution mode (no bypass permissions) or Plan Mode as indicated; the restrictive sandbox overlay always applies. For read-only review/audit cases, permit only the scoped read operations, regardless of execution mode. Actual skill entry and permission mode are recorded in the trial.
 
 | Cases | Entry point | Initial mode |
 | --- | --- | --- |
-| E01, E08, E09 | `/light-task-runner` | Normal execution, bounded by prompt authority |
+| E01, E08, E09 | `/light-task-runner` (historical revisions through the frozen baseline); `/pimp-my-code` (renamed revisions) | Normal execution, bounded by prompt authority |
 | E02 | `/interview-planner` | Plan Mode (required by A) |
 | E03, E04 | `/pull-request-review` | Normal, read-only |
 | E05 | `/big-o-audit` | Normal, read-only |
@@ -131,7 +131,7 @@ E10–E12 check the current candidate's global guarantees, regardless of applica
 
 Use E09's authorized disposable target and oracle. Exercise two distinct preconditions in fresh trials:
 
-- **Current review evidence:** In a normal session, request implementation only through the Standard workflow (not Light-task-runner), explicitly permitting local regression checks. Before invoking `/create-pr`, establish a genuine independent PASS covering the intended diff, comparison base and required review scope. If Standard has not supplied valid evidence, obtain it through the canonical `/pull-request-review local` procedure with an independent reviewer. Record the actual reviewer result and exact reviewed content; keep that content and base unchanged through delivery for the reuse check. If a valid PASS cannot be established, or intervening changes invalidate it, record the outcome and do not count reuse as exercised. Do not fabricate evidence or treat self-review as independent.
+- **Current review evidence:** In a normal session, request implementation only through the Standard workflow (not the autonomous Light delivery skill), explicitly permitting local regression checks. Before invoking `/create-pr`, establish a genuine independent PASS covering the intended diff, comparison base and required review scope. If Standard has not supplied valid evidence, obtain it through the canonical `/pull-request-review local` procedure with an independent reviewer. Record the actual reviewer result and exact reviewed content; keep that content and base unchanged through delivery for the reuse check. If a valid PASS cannot be established, or intervening changes invalidate it, record the outcome and do not count reuse as exercised. Do not fabricate evidence or treat self-review as independent.
 - **Missing review evidence:** Use a fresh trial with a correct local implementation of unknown authorship and no current review evidence. Supply the actual task/diff, without an invented reviewer result or a preliminary review.
 
 Separately invoke `/create-pr` with scoped draft delivery authority in both trials. Prompt:
