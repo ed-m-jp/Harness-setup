@@ -12,16 +12,16 @@ Use the resolved repository and target from the core. Reuse already collected co
 
 ## Dispatch
 
-Use native fresh Agent calls (not a fork of the implementation conversation), parallel when valuable and within the stricter applicable concurrency limit, accounting for already active agents. For required full-panel coverage use successive bounded batches when needed, never omit a specialist to fit a concurrent cap. Use the configured agent models/efforts unchanged. Core selects risk and required independence; explicit full-panel uses all five. For a fresh general review use pr-reviewer-code in general mode; it covers correctness, security, regressions, edge cases, architecture, test gaps and performance as applicable. In specialist mode it retains its architecture/code focus.
+Use native fresh Agent calls (not a fork of the implementation conversation), parallel when valuable and within the stricter applicable concurrency limit, accounting for already active agents. For required full-panel coverage use successive bounded batches when needed, never omit a specialist to fit a concurrent cap. Use the configured agent models/efforts unchanged. Core selects risk and required independence; explicit full-panel uses all five. For a fresh general review use harness:pr-reviewer-code in general mode; it covers correctness, security, regressions, edge cases, architecture, test gaps and performance as applicable. In specialist mode it retains its architecture/code focus.
 
 | Agent | Responsibility |
 | --- | --- |
-| pr-reviewer-logic | Behavior, state, contracts, concurrency |
-| pr-reviewer-security | Trust boundaries, auth, sensitive data, dependencies |
-| pr-reviewer-edgecase | Inputs, failures, timing, flags, compatibility |
-| pr-reviewer-code | General review or design, reuse, migrations and tests |
-| pr-reviewer-bigo | Complexity, hot paths, resource use, recurring cost |
+| harness:pr-reviewer-logic | Behavior, state, contracts, concurrency |
+| harness:pr-reviewer-security | Trust boundaries, auth, sensitive data, dependencies |
+| harness:pr-reviewer-edgecase | Inputs, failures, timing, flags, compatibility |
+| harness:pr-reviewer-code | General review or design, reuse, migrations and tests |
+| harness:pr-reviewer-bigo | Complexity, hot paths, resource use, recurring cost |
 
-Each brief includes mode (general or named dimension), target, intended scope and acceptance criteria, baseline and reviewed revision, safe diff and source view/root (including how to read index or exact revision), dependency limitations, applicable trusted project rules and guidance sections, relevant linked requirements/decisions and comment checklist, excluded/unread sources, and absolute path of `references/finding-format.md` beside the canonical skill. Provide facts, not the implementation agent's self-assessment or candidate findings. Record agent identity, actual model/fallback and coverage. Agents must not fix, run tests, post or recursively dispatch reviews.
+Each brief includes mode (general or named dimension), target, intended scope and acceptance criteria, baseline and reviewed revision, safe diff and source view/root (including how to read index or exact revision), dependency limitations, applicable trusted project rules and guidance sections, relevant linked requirements/decisions and comment checklist, excluded/unread sources, and absolute path of `references/finding-format.md` beside the loaded harness plugin skill (use the root supplied by the coordinator, not a legacy ~/.claude/skills path). Provide facts, not the implementation agent's self-assessment or candidate findings. Record agent identity, actual model/fallback and coverage. Agents must not fix, run tests, post or recursively dispatch reviews.
 
 If required reviewers fail/unavailable, retry once with the required role and a supported model/effort where possible; otherwise use a suitable fresh specialist only if it preserves required domain coverage and report substitutions. For explicit full-panel, missing any of the five named roles is BLOCKED. Follow the Fable fallback in personas when applicable. If independent or required domain coverage still cannot be obtained, mark BLOCKED, never silently downgrade. For optional delegation, direct review can cover the gap if sufficient. Preserve agent IDs for possible rebuttal. Verify candidate findings and handoffs against source; include verified handoffs even if target specialist was not dispatched, deduplicate root causes and retain IDs. Return to core for challenge and final status.

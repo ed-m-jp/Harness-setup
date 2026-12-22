@@ -57,17 +57,17 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 ## Common commands
 
 ```text
-/interview-planner <task>
-/pimp-my-code <task>
-/pull-request-review local
-/pull-request-review local staged-only
-/pull-request-review <PR URL>
-/qa-planner <task or PR>
-/create-pr
-/harness-audit reflect
-/harness-audit history <authorized scope>
-/harness-audit compare <baseline and candidate>
-/context-audit
+/harness:interview-planner <task>
+/harness:pimp-my-code <task>
+/harness:pull-request-review local
+/harness:pull-request-review local staged-only
+/harness:pull-request-review <PR URL>
+/harness:qa-planner <task or PR>
+/harness:create-pr
+/harness:harness-audit reflect
+/harness:harness-audit history <authorized scope>
+/harness:harness-audit compare <baseline and candidate>
+/harness:context-audit
 ```
 
 A typical authorized Light delivery coordinates workflow, testing, local independent review, QA and create-pr; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).

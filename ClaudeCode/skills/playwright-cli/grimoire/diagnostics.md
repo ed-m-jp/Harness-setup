@@ -1,6 +1,6 @@
 # Diagnostic command reference
 
-Use the same `playwright-cli -s=<name>` prefix throughout. Browser QA diagnostic policy is owned by `qa-agent`; this file supplies syntax and compatibility fallbacks only. Upstream: https://github.com/microsoft/playwright-cli/blob/main/README.md. Optional flags depend on installed release; check command help when uncertain.
+Use the same `playwright-cli -s=<name>` prefix throughout. Browser QA diagnostic policy is owned by `harness:qa-agent`; this file supplies syntax and compatibility fallbacks only. Upstream: https://github.com/microsoft/playwright-cli/blob/main/README.md. Optional flags depend on installed release; check command help when uncertain.
 
 | Command after session prefix | Purpose / fallback |
 | --- | --- |

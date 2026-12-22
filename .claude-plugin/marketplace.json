@@ -1,0 +1,16 @@
+{
+  "name": "edward-harness",
+  "owner": {
+    "name": "Edward Maire"
+  },
+  "metadata": {
+    "description": "Private engineering harness distribution."
+  },
+  "plugins": [
+    {
+      "name": "harness",
+      "source": "./ClaudeCode",
+      "description": "Personal engineering workflows, independent review, QA and verified draft PR delivery."
+    }
+  ]
+}

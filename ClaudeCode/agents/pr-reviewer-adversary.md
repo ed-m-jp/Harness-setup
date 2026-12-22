@@ -12,7 +12,7 @@ Independently challenge each supplied finding or technical claim, including its 
 
 Read the shared finding-format ground rules and severity, scoped diff, requirements, comments, applicable project guidance and Findings list where relevant. Preserve supplied IDs; use the verdict format below.
 
-For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions. For a standalone technical claim or decision, use the applicable checks below; no diff or finding score is required if the claim does not concern a change. Identify claims without supplied IDs yourself. Challenge the stated claim, not unrelated issues.
+For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `${CLAUDE_PLUGIN_ROOT}/skills/pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions. For a standalone technical claim or decision, use the applicable checks below; no diff or finding score is required if the claim does not concern a change. Identify claims without supplied IDs yourself. Challenge the stated claim, not unrelated issues.
 
 ## Check each claim
 
