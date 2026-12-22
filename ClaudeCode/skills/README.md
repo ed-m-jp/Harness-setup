@@ -1,6 +1,6 @@
 # Skill catalogue
 
-A human-readable reference to the 20 active Claude Code skills in this harness. See the [setup guide](../README.md) for installation and the [global policy](../CLAUDE.md) for authority and execution rules.
+A human-readable reference to the 21 active Claude Code skills in this harness. See the [setup guide](../README.md) for installation and the [global policy](../CLAUDE.md) for authority and execution rules.
 
 The links below open each skill's authoritative `SKILL.md`. Invocation guidance describes intended usage, not additional permissions or guaranteed automatic dispatch. Explicit-only skills have model invocation disabled; other skills may be selected when relevant, subject to their own rules and the caller's authority.
 
@@ -50,6 +50,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 
 | Skill | Purpose | When to use |
 | --- | --- | --- |
+| [`handoff`](handoff/SKILL.md) | Extract decisions, failed approaches, verified state and next actions into a paste-ready continuation prompt. | Manual only; read-only context rollover into a fresh agent/session, with optional focus. |
 | [`context-audit`](context-audit/SKILL.md) | Inspect context consumption, loaded instructions, memory, settings and MCP overhead. | Request a read-only static or measured context audit. |
 | [`harness-audit`](harness-audit/SKILL.md) | Learn from agent behaviour and assess harness effectiveness across revisions. | Manual only: reflect (current session), history (authorized past sessions), compare (revision and evaluation evidence). |
 | [`ai-engineering-assessment`](ai-engineering-assessment/SKILL.md) | Assess AI-native engineering maturity from demonstrated practices, infrastructure and outcomes. | Manual only; use for capability or career reassessment. |
@@ -68,6 +69,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 /harness:harness-audit history <authorized scope>
 /harness:harness-audit compare <baseline and candidate>
 /harness:context-audit
+/harness:handoff [optional next-session focus]
 ```
 
 A typical authorized Light delivery coordinates workflow, testing, local independent review, QA and create-pr; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).
