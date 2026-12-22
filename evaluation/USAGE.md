@@ -49,24 +49,28 @@ The collector reads parent JSONL transcripts directly in that directory and matc
 
 The revised collector changes counting and grouping semantics. Reprocess both sides with the same collector revision before comparing historical reports. Date filters select records, not complete sessions. Forked records and incomplete metadata still limit attribution; cross-role conflicts are explicitly separated. A report cannot establish task success, latency, price, exact harness revision or comparative improvement. Do not compare differently sized or differently scoped workloads as if they were equivalent. Keep aggregates private unless sharing is authorized.
 
-## 3. Install and use harness-audit
+## 3. Use harness-audit
 
-The new skill is opt-in and separate from context-audit (which continues to inspect context footprint, instructions and configuration). Install the full reviewed skill directory, including its Grimoire, via your normal harness installation. From the repository root, if using the standard personal skill directory:
+The skill is opt-in and separate from context-audit (which continues to inspect context footprint, instructions and configuration).
+
+For plugin revisions, use the bundled skill in the reviewed `harness` plugin via the [installation and migration guide](../ClaudeCode/README.md). Do not copy standalone skills into the active configuration or enable a standalone installation alongside the plugin. The commands below use the plugin namespace.
+
+**Historical standalone revisions only:** when evaluating a revision that contains the standalone audit skill, use that revision's native `/harness-audit` command instead of `/harness:harness-audit`. If the skill is not already installed, install its complete reviewed directory, including its Grimoire, only from that historical checkout into an isolated standalone evaluator configuration with no harness plugin active. Use the actual isolated configuration directory, not your normal user configuration. From that checkout's root:
 
 ```sh
-config="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+config="${CLAUDE_CONFIG_DIR:?Set the isolated standalone evaluator configuration directory}"
 mkdir -p "$config/skills"
 cp -R ClaudeCode/skills/harness-audit "$config/skills/"
 ```
 
-Preserve local customizations and restart Claude Code if needed. If you installed the experimental historical context-audit route from an earlier PR revision, restore its reviewed SKILL.md and remove only the obsolete installed context-audit/grimoire/session-history.md through your normal safe update procedure. No new hook, settings or automatic history scan.
+Preserve local customizations and restart Claude Code if needed. For historical standalone revisions with the experimental context-audit route, restore the reviewed SKILL.md and reconcile only the obsolete context-audit/grimoire/session-history.md in that isolated configuration. If the selected revision lacks harness-audit, record the missing capability rather than installing it from a newer revision. No new hook, settings or automatic history scan.
 
 ### Reflect — learn from the current session
 
 At the end of a problematic task, or when you notice a recurring-looking mistake:
 
 ```text
-/harness-audit reflect
+/harness:harness-audit reflect
 ```
 
 This reviews visible current-session decisions, user corrections, verification and skill selection. Additional current-session evidence is read only as needed and within explicit data scope. It recommends the smallest durable change and a way to verify it. It does not read other sessions or modify skills.
@@ -76,7 +80,7 @@ This reviews visible current-session decisions, user corrections, verification a
 After generating the local metrics report in section 2:
 
 ```text
-/harness-audit history Review my local claude-harness-metrics.json for
+/harness:harness-audit history Review my local claude-harness-metrics.json for
 this project's last month. Identify delegation inefficiencies, verification
 gaps and recurring skill problems. Use aggregates only for now.
 ```
@@ -90,7 +94,7 @@ For a suspicious verification claim, ask for an evidence audit in reflect or his
 In a separate evaluator session, not an agent undergoing a trial:
 
 ```text
-/harness-audit compare Compare the pre-audit baseline and post-Step-9
+/harness:harness-audit compare Compare the pre-audit baseline and post-Step-9
 revision pinned in evaluation/README.md. Map the changes to the evaluation
 cases, check available results, and report unverified improvements or regressions.
 ```
