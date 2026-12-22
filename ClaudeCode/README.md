@@ -55,3 +55,7 @@ Existing detailed operational contracts, legacy installation and troubleshooting
 ## Validation
 
 Repository fixture tests cover deterministic watcher, delivery, browser lifecycle, sync, analyzer, oracle and installation logic. The plugin packaging fixture checks manifests, registration paths, agent/skill counts, absence of plugin-root settings, and the branch guard against a temporary transcript. See [migration guide](MIGRATION.md) for live compatibility and operational acceptance. No claim of live equivalence, successful installation or token savings until measured.
+
+## Model allocation
+
+The [investigation decision record](../evaluation/model-allocation.md) records the reported 66-run benchmark and conservative routing decision. Merge new model settings only where the tested versions are authorized and supported; retain older model entries and user/provider overrides as appropriate. Main Sonnet defaults to Medium, but Standard implementation requests High; explicit QA agents use Medium and edge-case review uses High. Verify actual model and effort, including per-invocation, environment and managed settings precedence. Do not force all agents to one model. Keep Code Mode as a separately validated installation setting and avoid broad instruction compression based only on source size.

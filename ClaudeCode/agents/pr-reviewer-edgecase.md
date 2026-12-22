@@ -2,7 +2,7 @@
 name: pr-reviewer-edgecase
 description: Reviews input boundaries, failure paths and compatibility. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: sonnet
+model: claude-sonnet-5-6
 effort: high
 ---
 

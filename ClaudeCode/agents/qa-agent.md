@@ -3,7 +3,7 @@ name: qa-agent
 description: Independently execute a self-contained browser QA batch with playwright-cli; verify scenarios, capture evidence and report to qa-planner.
 tools: Bash(playwright-cli:*)
 disallowedTools: Write, Edit, NotebookEdit, Agent
-model: sonnet
+model: claude-sonnet-5-6
 effort: medium
 ---
 
