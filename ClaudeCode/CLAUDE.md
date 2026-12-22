@@ -10,6 +10,8 @@ Never add AI attribution: no `Co-Authored-By: Claude` trailer, no "Generated wit
 
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
 
+When installed as the harness plugin, use `harness:<skill-or-agent>` for its skills and agents (for example `/harness:pimp-my-code`, `/harness:create-pr`). The local policy and permissions remain required; plugin installation alone grants no additional authority.
+
 ## Objective and context
 
 Follow ordered tasks; ground changes in the relevant ticket/plan and code. Establish goal and why, expected quality (examples when useful), resources, authority/constraints, observable verification and destination; a one-sentence checkable objective. Keep this proportional, without mandatory forms. Investigate technical uncertainty before asking; clarify only material unresolved requirements, product decisions or permissions. Distinguish evidence from assumptions and flag unproven risks.

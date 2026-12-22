@@ -18,7 +18,8 @@ fi
 
 transcript=$(jq -r '.transcript_path // ""' <<<"$input")
 # Only a real skill load counts: a user-side text block that starts with the skill's base-directory line.
-marker="Base directory for this skill: $HOME/.claude/skills/create-pr"
+skill_root="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/skills/create-pr"
+marker="Base directory for this skill: $skill_root"
 if [[ -f "$transcript" ]] && jq -r --arg m "$marker" '
     select(.type == "user") | .message.content
     | if type == "string" then . else (.[]? | select(.type? == "text") | .text) end
@@ -26,5 +27,7 @@ if [[ -f "$transcript" ]] && jq -r --arg m "$marker" '
   exit 0
 fi
 
-reason="Blocked: $blocked is only done through the /create-pr skill. If the user asked for a PR or a branch, load the create-pr skill and follow it; otherwise ask the user."
+skill=create-pr
+[[ -z "${CLAUDE_PLUGIN_ROOT:-}" ]] || skill=harness:create-pr
+reason="Blocked: $blocked is only done through the /$skill skill. If the user asked for a PR or a branch, load that skill and follow it; otherwise ask the user."
 jq -n --arg r "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
