@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only inventory of a Claude Code harness installation against Git revisions."""
+"""Read-only inventory of a legacy standalone harness installation against Git revisions."""
 import argparse
 from collections import Counter
 import hashlib
@@ -44,7 +44,7 @@ def inventory(repo, revision):
                 raise ValueError('unsupported managed source entry')
             files[rel] = blob
     if not {'CLAUDE.md', 'MEMORY.md', 'settings.json'} <= files.keys():
-        raise ValueError('not a complete harness source revision')
+        raise ValueError('not a complete standalone harness source revision; use a pre-plugin revision')
     return sha, files
 
 

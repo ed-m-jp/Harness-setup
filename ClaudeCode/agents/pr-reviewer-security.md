@@ -2,7 +2,7 @@
 name: pr-reviewer-security
 description: Reviews trust boundaries, authorization and security. Read-only. Available for direct requests and delegated reviews.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
+model: claude-opus-5-6
 effort: high
 ---
 
@@ -10,7 +10,7 @@ effort: high
 
 Read the shared finding format and scoped review context, including applicable project review guidance. Return the shared output format for your dimension.
 
-For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
+For standalone requests, resolve the scope and baseline where applicable from available evidence. Locate the installed `${CLAUDE_PLUGIN_ROOT}/skills/pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
 
 Trace trust boundaries, threat paths and controls from actual code.
 

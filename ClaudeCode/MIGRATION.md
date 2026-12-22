@@ -1,56 +1,26 @@
-# Verify and migrate an existing installation
+# Native plugin migration
 
-Use this once before an upgrade, then after the approved changes. This is an operator-run diagnostic, not an installer, runtime hook, skill or source of authority. No automatic copy, removal, settings edit or history scan.
+Operator-controlled one-time migration from the standalone harness to the native Claude Code plugin. Do not enable both installations at once. No automatic installation scripts, copies, file deletion, permission grants or settings replacement.
 
-## 1. Capture the installed baseline
+## Preserve and compare
 
-Use a trusted local full Git checkout of this repository with the reviewed candidate and the known earlier commits available locally. Python 3.9+ and Git are sufficient; no Claude session, API key or model call is required. From the repository root:
+- Frozen optimisation baseline: `c89db21a014f18d43ac3aeb31248c98466e9a632`. Last standalone naming revision: `ce8c10eb10b0d4b12d4d68085b590d333357a369`. Record the exact tested plugin commit separately.
+- Run the existing standalone read-only checker against a complete **pre-plugin** source tree: `python3 ClaudeCode/tools/check_installation.py --revision ce8c10eb10b0d4b12d4d68085b590d333357a369`. It is not a plugin cache inventory. Retain the legacy [migration guide](https://github.com/ed-m-jp/Harness-setup/blob/ce8c10eb10b0d4b12d4d68085b590d333357a369/ClaudeCode/MIGRATION.md) for the original inventory, backups and local reconciliation.
+- Stop affected sessions and polling owners through scoped controls. Preserve round/seen state, local worktree-aware watcher modifications, project review guidance, custom hooks, memory, actual reviewer defaults, standing permissions, model/effort, private browser and devsync configuration. Reconcile local modifications rather than overwriting them. Missing integration evidence blocks migration of that installation.
 
-```sh
-python3 ClaudeCode/tools/check_installation.py --revision HEAD
-# Require installed tools when you use them:
-python3 ClaudeCode/tools/check_installation.py --revision HEAD --require-devsync --require-managed-browser
-```
+## Isolated pilot
 
-The reference is the selected committed Git tree, not uncommitted source files. Record the resulting reference SHA. The checker uses the effective configuration directory indicated by `CLAUDE_CONFIG_DIR` (otherwise ~/.claude) and ~/.local/bin by default; use `--config-dir` and `--bin-dir` for explicit alternative roots. With custom roots or command paths, check the actual resolved hook/helper paths separately: the template uses ~/.claude, and a template match alone does not establish where a command will execute. The comparison revisions default to the pinned A/B/C checkpoints in the evaluation pack. Repeat `--previous REV` to replace that comparison set with known prior revisions of your choice. Unavailable comparison revisions are reported; do not assume unfamiliar files are local modifications. No fetch/install is performed by the checker; use a complete local checkout, not an on-demand/partial clone.
+1. Use an isolated disposable profile with OS-enforced isolation, no host home/config or production network, and scoped disposable credentials where needed. Use the exact reviewed checkout, CLI 2.1.354 or later with compatibility confirmed. Run `claude plugin validate .` and `claude plugin validate ./ClaudeCode` from repository root; use `claude --plugin-dir ./ClaudeCode` for the local pilot. No real work writes.
+2. Merge the local policy and settings described in [README](README.md), not the entire template. Verify `/context`, `/hooks`, loaded skills, agents, effective permission rules, model and effort. Native plugin settings do not install global policy or personal memories.
+3. Confirm the 20 skills, eight agent definitions, namespaced Agent dispatch, actual skill path markers and hook payloads. Exercise the branch/PR creation guard for absent, unrelated and actual loaded create-pr skill context. Confirm one watcher owner; test authorized disposable draft creation, conditional recovery, stop, session end and exact corrected-SHA review/QA evidence. Do not mark ready or merge.
+4. Test an approved headed browser batch with namespaced agent startup, foreground commands, production/unapproved destination refusal, matching completion and permission-denial events, close and scoped cleanup. Test missing policy/startup refusal and preservation of manual browser sessions; plugin browser QA requires managed lifecycle and never falls back to unmanaged execution. Verify actual browser guard and permissions against the installed CLI. Test non-browser QA and devsync dry-run/exclusions with disposable fixtures.
+5. Record actual model and effort via runtime observations; retain lower project concurrency caps. Validate OS-enforced network boundaries in disposable isolation, including denial of out-of-scope network and external writes. Native hooks and prompt policies are not a network sandbox. Run matched representative workflows with the same models/efforts/Code Mode/settings, record parent/child usage and outcome; report gaps, not assumed PASS.
 
-| Status | Interpretation |
-| --- | --- |
-| match | Exact source bytes, or the selected settings comparison matches the reference |
-| missing / optional_missing | Expected file absent; optional installation aids, personal profile reference and non-required tool components are distinguished |
-| matches_previous | Exact bytes of a selected comparison revision; review before updating |
-| different | Unrecognized bytes or selected settings drift; may be an intentional local change or another revision |
-| retired_present | Known retired file/directory or named hook still present; reconcile before removal |
-| unsafe | Symlink, nonregular file, oversized/unreadable file or invalid settings; investigate locally |
-| configured / not_configured | Reviewer defaults present with valid syntax, or both values absent/empty in that layer |
-| incomplete / invalid | Reviewer configuration requires investigation |
+## Switch an installation only after successful pilot
 
-Exit 0 means no reported nonoptional discrepancies and no unavailable comparison revisions; exit 1 means review is required; exit 2 means the reference check could not be completed. Intentional customizations can remain different. Review and record their disposition instead of forcing everything to match.
+- Back up affected files/settings outside active discovery. Reconcile global CLAUDE.md, MEMORY.md and relevant memory notes into the effective user configuration. Keep locally accumulated knowledge. Merge attribution keys and reviewed settings individually. Preserve other plugins and unrelated hooks/settings. Update explicit skill and agent calls and permission patterns to the new namespace without broadening authorization.
+- With the plugin still disabled and no active affected session, remove only the old harness registrations from **both** user and project/local settings (watcher, session end, branch guard, managed browser lifecycle; reconcile wrappers too). Move the old managed skill/agent/script copies out of active discovery after backup, including light-task-runner, unnamespaced pimp-my-code and the former personas skill; update callers of personas or harness:personas to harness:who-should-it-be; do not remove local-only components. Do not use blanket deletes or overwrite personal settings. Preserve private state outside the plugin cache. Keep project policy and devsync config local.
+- Register the private marketplace and install/enable the plugin as described in README. Verify effective hook registration is exactly once and the old skills/agents are absent. Repeat the isolated smoke checks before real work. If an installed worktree-aware watcher cannot be reconciled, retain the standalone installation instead.
+- Rollback: stop plugin watchers/QA safely, disable the plugin, restore the backed-up standalone files and registrations and reload; do not run both. Preserve state and evidence. Reinstall or test an exact reviewed release before updating; no automatic migration of policy or permission changes.
 
-The full expected global file inventory includes CLAUDE.md, MEMORY.md, tracked memory notes, agents, skills **including their nested references and Grimoires**, hooks and devsync. The checker reads known paths only, with a 4 MiB per-file limit; it does not enumerate arbitrary local additions or inspect project memory, transcripts, credentials, browser profiles or state. It rejects symlinks inside the selected roots. Use trusted, quiescent directories; this is not a sandbox against concurrent filesystem changes. The output includes only known relative component names, statuses and selected source SHAs, not installed contents, local hashes, raw paths, reviewer logins or environment values. Keep it local unless sharing is approved.
-
-Settings comparisons are deliberately selective: expected watcher/branch guard registrations (event, matcher, command and other hook fields, including duplicate occurrences), known retired hook names, model/effort settings, default permission mode and missing template deny rules. The reviewer-default pair is checked separately in settings.env and the calling shell; a layer with no defaults is allowed. This is syntax/presence checking, not proof of effective environment precedence, current GitHub access, actual command resolution, loaded skills, hook execution or policy compliance. Custom hook wrappers, renamed legacy hooks, project/local/managed settings, plugins and external callers need separate inspection. No project configuration is changed or read here.
-
-## 2. Reconcile before installing
-
-Stop affected QA/delivery sessions and old watchers through their documented scoped controls; preserve active state, notification/round files and evidence. Back up only the affected installed files and settings to a private location outside loaded context, using your normal approved backup procedure. Keep local-only skills, memories, actual permission grants, custom hooks and unrelated settings.
-
-- Merge the revised global instructions and memory index/notes rather than replacing local knowledge or broadening authority. Preserve stricter applicable project constraints. Install complete updated skill directories and agent definitions; do not leave stale references or retired entry points in the active skill path. Check external callers of the former panel and review-handoff before retiring their installed copies. The Light delivery skill is renamed from `light-task-runner` to `pimp-my-code`, with unchanged execution and authority. Reconcile any local edits into the new skill, update project instructions, permission rules and external callers referencing the old name, and move the obsolete installed directory out of active skill discovery after backup. Reload and verify `/pimp-my-code` is available and the old command is absent; do not keep both names active. Preserve actual permissions; the rename does not grant new authority.
-- Compare the installed watcher and guard with their reviewed source. Preserve actual local behavior such as worktree-aware checkout selection; reconcile it with the hardened identity, ownership, rearm and window handling before replacing an existing locally modified watcher. Do not assume the repository includes that local customization. If its behavior or integration tests are unavailable, block that component's migration rather than overwrite it.
-- Preserve the actual previously approved default reviewer owner/list from the old hook, local settings and shell configuration. The new preflight reads PR_DEFAULT_REVIEWERS_OWNER and PR_DEFAULT_REVIEWERS; migrate to that pair when needed. Confirm the actual effective values privately in the intended Claude environment and use the reviewed preflight's read-only reviewers command on the authorized repository; compare defaults, explicit choices and explicit none against the previous behavior. An empty list may be intentional; missing values are not proof that no reviewers were configured before. Remove the retired post-create reviewer registrations only after the replacement behavior is accounted for. Keep human merge authority and installation-specific standing permission records.
-- Follow the [component instructions](README.md) for watcher and scoped draft delivery, devsync and managed browser lifecycle. Browser policy and auth origins must be explicitly reviewed for each participating project; never copy another project's authority. Preserve existing local login guidance; remove only the known obsolete broad cleanup hook, not unrelated project hooks or personal profiles. If a persistent profile was needed, keep managed isolated QA blocked until safe authentication is demonstrated.
-- Decide the actual starting permission mode with the operator. The template retains Plan Mode; an authorized autonomous task needs a compatible execution mode but never bypasses permissions. Preserve legitimate local routing and limits; do not lower model effort or weaken denies just to match the template.
-
-Apply only reviewed changes, then rerun the checker against the exact same reference SHA. Compare before/after results and account for all required missing components, unresolved drift and retired entries. Do not treat this report as authority to install or delete files.
-
-## 3. Validate the installed harness
-
-Run the deterministic fixture suites in CI and the applicable local tests. Reload Claude Code and inspect /hooks, /context and actual skill/agent availability in a fresh session. Verify effective model, effort, permissions, actual hook command paths and CLI/tool compatibility. Check the project-specific precedence and knowledge migration separately. Smoke-test an approved isolated headed browser batch, the watcher lifecycle (including local worktrees if applicable), reviewer selection and a complete authorized disposable draft PR with corrective review/QA freshness and human-only merge. No production or unapproved shared writes.
-
-Only after the actual installed behavior is verified should you run the [comparative evaluation](../evaluation/README.md) against matched conditions. Static consistency is not a runtime PASS or evidence of quality/efficiency improvement.
-
-Checker regression tests (temporary fixture repositories only):
-
-```sh
-(cd ClaudeCode/tools && python3 -m unittest -v test_check_installation)
-```
+No live Claude Code or work-machine validation is implied by repository fixture CI. Keep legacy and plugin measurements separate; retain frozen evaluation pack and log actual entry point per trial.

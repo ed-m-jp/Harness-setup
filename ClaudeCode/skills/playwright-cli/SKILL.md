@@ -26,7 +26,7 @@ The optional global `--raw` strips status/generated-code formatting but may reta
 
 ## Diagnostics and advanced tasks
 
-For unfamiliar diagnostic syntax or version-specific flags, read `grimoire/diagnostics.md`. Inspect console and broad network activity at meaningful checkpoints; browser QA follows the execution policy in `qa-agent`. For advanced interactions (keyboard/mouse, tabs, uploads, storage, mocking, run-code, video or debugging), read `grimoire/advanced-interactions.md` when needed. Apply the same named-session, permission and target rules to all examples in references; do not execute example URLs or credentials literally.
+For unfamiliar diagnostic syntax or version-specific flags, read `grimoire/diagnostics.md`. Inspect console and broad network activity at meaningful checkpoints; browser QA follows the execution policy in `harness:qa-agent`. For advanced interactions (keyboard/mouse, tabs, uploads, storage, mocking, run-code, video or debugging), read `grimoire/advanced-interactions.md` when needed. Apply the same named-session, permission and target rules to all examples in references; do not execute example URLs or credentials literally.
 
 Read only applicable supporting references:
 - Browser lifecycle, attach or profiles: `references/session-management.md`.

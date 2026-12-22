@@ -309,9 +309,17 @@ def main(data):
     event = data.get('hook_event_name')
     require(event in EVENTS, 'unknown lifecycle event')
     project = Path(os.environ['CLAUDE_PROJECT_DIR']).resolve(strict=True)
-    if data.get('agent_type') != 'qa-agent':
+    if data.get('agent_type') not in ('qa-agent', 'harness:qa-agent'):
         if event == 'PreToolUse':
             require(not data.get('agent_id') or data.get('agent_type'), 'missing agent type; cannot classify browser call')
+            # Plugin hooks are global; do not impose manual guidance on projects
+            # that have not opted into browser configuration. A configured project
+            # still fails closed if its required guidance cannot be read.
+            guide = project / '.claude/hook-rules/qa-browser.md'
+            policy = project / '.claude/qa-browser.local.json'
+            if (os.environ.get('CLAUDE_PLUGIN_ROOT') and not guide.exists()
+                    and not guide.is_symlink() and not policy.exists() and not policy.is_symlink()):
+                return
             emit(event, guidance(project))
         return
     root = Path.home() / '.cache/harness-browser-qa'

@@ -12,7 +12,9 @@ MAX_ROUNDS="${PR_WATCH_MAX_ROUNDS:-6}"
 APPROVALS="${PR_WATCH_APPROVALS:-2}"
 MAX_CI_WAIT="${PR_WATCH_MAX_CI_WAIT:-900}"
 MAX_ARM="${PR_WATCH_MAX_ARM:-3600}"
-SELF="$HOME/.claude/hooks/pr-watch.sh"
+SELF="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/hooks/pr-watch.sh"
+HANDLER=pr-watch-handler
+[[ -z "${CLAUDE_PLUGIN_ROOT:-}" ]] || HANDLER=harness:pr-watch-handler
 
 parse_url() {
   [[ "$1" =~ ^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)/?$ ]] || return 1
@@ -218,7 +220,7 @@ deliver() {
     echo "PR review watch: round $window_round/$MAX_ROUNDS (notification $round) on $URL ($appr approval(s)). $ncom new comment(s), $nchk failing check(s), $ncon merge conflict(s); full text in $items_file"
     printf 'Observed checkout: %q\n' "$WATCH_CWD"
     jq -c '.data.repository.pullRequest|{headRefName,headRefOid,headRepository:.headRepository.nameWithOwner,baseRefName}' <<<"$data"
-    echo "Invoke /pr-watch-handler in this session with this PR, checkout, round and item file. Observed identity is not mutation authorization. If the skill is unavailable, report that and retain the round for recovery."
+    echo "Invoke /$HANDLER in this session with this PR, checkout, round and item file. Observed identity is not mutation authorization. If the skill is unavailable, report that and retain the round for recovery."
     jq -r '.[] | if .kind == "check" then "- [check] \(.name): \(.conclusion) \(.url)"
       elif .kind == "conflict" then "- [conflict] the PR branch conflicts with \(.base)"
       else "- [\(.kind), \(if .bot then "bot" else "HUMAN" end)] \(.author)\(if .path then " \(.path):\(.line // "?")" else "" end)\(if .thread then " thread=\(.thread)" else "" end) \(.url)\n  \(.body | gsub("<[^>]*>"; " ") | gsub("&nbsp;"; " ") | gsub("\\s+"; " ") | .[0:300])" end' <<<"$items"

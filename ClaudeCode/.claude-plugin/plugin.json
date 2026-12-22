@@ -1,0 +1,11 @@
+{
+  "name": "harness",
+  "description": "Personal engineering workflows, independent review, QA and verified draft PR delivery.",
+  "author": {
+    "name": "Edward Maire"
+  },
+  "engines": {
+    "claude-code": ">=2.1.354"
+  },
+  "defaultEnabled": false
+}
