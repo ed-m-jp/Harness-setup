@@ -10,7 +10,7 @@ effort: high
 
 Read the shared finding format and scoped review context, including applicable project review guidance. Return the shared output format for your dimension.
 
-For explicit standalone codebase audits (including `big-o-audit` delegation), assess existing as well as newly introduced problems throughout the supplied scope; no diff baseline is required. For local-diff or PR reviews, retain the introduced/worsened/newly reachable filter and exact baseline. Resolve the scope and reviewed revision from available evidence; locate the installed `pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
+For explicit standalone codebase audits (including `big-o-audit` delegation), assess existing as well as newly introduced problems throughout the supplied scope; no diff baseline is required. For local-diff or PR reviews, retain the introduced/worsened/newly reachable filter and exact baseline. Resolve the scope and reviewed revision from available evidence; locate the installed `${CLAUDE_PLUGIN_ROOT}/skills/pull-request-review/references/finding-format.md` if no path is provided. Report missing context rather than making assumptions.
 
 Establish workload, frequency, cardinality and boundedness of relevant paths in the supplied scope.
 
