@@ -1,28 +1,28 @@
 ---
 name: pimp-my-code
-description: Autonomous task-to-draft-PR delivery for clear, low-risk implementation tasks. User invocation authorizes scoped draft delivery; delegated runs inherit caller authority.
-argument-hint: '[ticket or task]'
+description: Adaptive engineering delivery from task or approved plan to verified changes or scoped draft PRs. User invocation authorizes scoped delivery; delegated runs inherit explicit authority.
+argument-hint: '[ticket, task, approved plan or selected step]'
 ---
 
 # Pimp My Code
 
-## Goal
+Own the authorized objective through implementation, verification and delivery. Follow global authority and execution depth. Inspect the task, relevant code, working tree/index and acceptance criteria; preserve unrelated work. Automatic selection or an embedded plan is not a permission grant. Explicit step/implementation-only scope stops at its verified diff unless a complete delivery unit is authorized.
 
-Deliver the requested Light task autonomously from requirements to a verified draft PR when invoked by the user for implementation or delegated with delivery authority, unless the user limits delivery. Establish the global objective/context requirements from the task, ticket, code and conversation. Confirm Light eligibility and inspect working tree/index; preserve unrelated changes.
+## Route
 
-Inherit authorized scope and gates without repeated approval. Automatic skill selection alone grants no authority; planning/assessment stays read-only. Success requires evidence of acceptance criteria, required review and QA passed, and a verified draft PR link via create-pr. If only implementation is authorized, finish at the verified diff. Never weaken the exit condition.
+- Existing approved plan: check current applicability, prerequisites, scope and verifiable outcomes; reuse it without interview-planner or another approval. Ask only material unresolved questions; pause for material changes requiring approval.
+- Otherwise, follow global Light/Standard/Deep policy: direct Light execution; compact Standard plan; Deep uses harness:interview-planner and obtains approval before implementation. Honor plan-only requests and reclassify if risk or complexity changes.
+- Execute through harness:workflow and testing. Verify meaningful steps before dependent work; keep the same objective and approved boundaries. Use harness:who-should-it-be for justified delegation/model choices, not fixed agent teams. Prefer current context and reuse valid findings. For multi-PR coordination, independent phased workstreams or delegated pimp-my-code, read [coordination](grimoire/coordination.md) at `${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md` only when needed.
 
-## Required gates
+## Verify and deliver
 
-Choose the implementation method using workflow and testing. Keep the change scoped; inspect results. Apply review and QA as needed; both are mandatory before PR delivery.
+An intermediate step needs proportional verification, not its own PR pipeline. For each delivery unit, apply all required checks to the intended content, including new files, and its comparison base. Both independent review and independent QA must pass before PR delivery.
 
-- For review, invoke harness:pull-request-review in local-diff mode with intended scope and comparison baseline, including new files. No PR required. Review is read-only; caller owns fixes. Require harness:pull-request-review to dispatch a fresh independent reviewer subagent through the native Agent tool for local implementation, including subsequent corrections. Pass the intended scope, baseline and acceptance criteria without self-review conclusions; verify that independent review actually completed. A BLOCKED or FAIL review is not a passed gate.
-- Invoke harness:qa-planner in delegated mode for required behaviour-driven QA, including before PR delivery. Supply task, diff, acceptance criteria, affected consumers, known non-production target, deployment, auth and permitted actions. Backend changes affecting user-facing flows require browser regression; reuse valid evidence under the shared QA contract. Reuse known context; no redundant plan approval, ticket or PR required. Use authorized devsync via the planner or its scoped handoff when needed; verify successful deployment and respect shared-write approval. Require fresh independent QA coverage. Inspect actual current evidence; missing, stale, blocked or inconclusive required evidence is not a pass. Follow global QA policy and the reconciled local ~/.claude/memory/feedback_qa_before_pr.md.
-- Correct confirmed in-scope defects and rerun affected tests, review and QA. At most three correction rounds total after initial implementation (or lower user limit); each requires new evidence or a justified hypothesis. After two failures on the same premise, challenge it before retrying. No speculative or out-of-scope fixes.
-- For authorized delivery after all gates pass, invoke actual harness:create-pr with scoped files, task references, base and current QA evidence. Its preflight, branch guard and mandatory inputs apply. Stop before committing unrelated staged changes or mixed unisolated edits; never stash, reset or discard user work. Verify returned PR link and draft state; existing PR-watch handles monitoring under standing permission. Report if monitoring cannot be confirmed.
+- Invoke harness:pull-request-review in local-diff mode. Supply scope, base and acceptance criteria, not implementer's conclusions. Require fresh independent native Agent review of self-authored or unknown-authorship implementation, including corrections, with risk-based coverage and conditional adversarial review as defined there. Inspect actual results; FAIL/BLOCKED is not PASS.
+- Invoke harness:qa-planner in delegated mode with task, diff, expectations, consumers, known non-production target, deployment, auth and permitted actions. Require fresh independent QA coverage, including headed browser regression when backend changes affect user-facing behaviour. Use authorized devsync as needed and verify deployment; respect shared-write approval. Inspect evidence under its contract and local QA policy; missing/stale/inconclusive evidence is not PASS.
+- Reuse current valid evidence only for matching scope, content/base, deployment and coverage; refresh affected checks after corrections or integration. Correct confirmed in-scope defects: at most three correction rounds per independently deliverable PR (or implementation-only unit), or lower caller limit, shared across agents and handoffs. Each retry needs evidence or a justified hypothesis; challenge the premise after two failures on it. No speculative fixes or budget resets.
+- For authorized draft delivery invoke actual harness:create-pr with intended files, task references, base and current review/QA evidence. Its preflight, branch guard and scope rules apply. Never stash, reset or discard unrelated work. Verify actual draft and PR link; report unconfirmed PR-watch monitoring separately. For implementation-only work, satisfy scoped acceptance criteria and applicable required verification, then return the verified diff without Git delivery.
 
 ## Stop
 
-Stop on success or user request. Report actual state, evidence and next action if requirements remain materially unclear, work ceases to be Light, scope/risk expands, permissions/infrastructure block progress or correction budget runs out. If Plan Mode or another permission prevents implementation or delivery, request user-controlled mode change. Recommend Standard or Deep for non-Light work without expanding authority.
-
-No PR with unmet required gates; no fabricated evidence, unauthorized external posts, ready-for-review or merge.
+Continue authorized steps until the requested outcome or a genuine gate. Stop for user request, material unresolved decisions, scope/risk expansion needing approval, unavailable permissions/infrastructure, required evidence failure that cannot be corrected, or exhausted budget. If a human merge or separate checkout is required, report the dependency and resume only when verified and authorized. If context is insufficient, report a concise continuation state (scope, approvals, revision, evidence, remaining correction budget, next step); offer the manual handoff skill. No fabricated evidence, unauthorized posts, ready-for-review or merge.

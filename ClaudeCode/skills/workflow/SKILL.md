@@ -5,7 +5,7 @@ description: Execute scoped engineering changes and approved plans with observab
 
 # Engineering Workflow
 
-Use the global objective/context requirements and execution depth. Reuse valid plans. harness:interview-planner owns planning; harness:pimp-my-code owns autonomous Light delivery; harness:create-pr owns PR operations.
+Use the global objective/context requirements and execution depth. Reuse valid plans. harness:interview-planner owns new Deep plans; harness:pimp-my-code coordinates adaptive delivery; harness:create-pr owns PR operations.
 
 ## Execution
 

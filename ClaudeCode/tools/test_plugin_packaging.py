@@ -37,6 +37,12 @@ class PluginPackaging(unittest.TestCase):
         settings = json.loads((ROOT / 'local/settings.example.json').read_text())
         self.assertEqual(settings['attribution'], {'commit': '', 'pr': ''})
 
+    def test_pimp_my_code_coordination_reference(self):
+        skill = ROOT / 'skills/pimp-my-code/SKILL.md'
+        grimoire = skill.parent / 'grimoire/coordination.md'
+        self.assertTrue(grimoire.is_file())
+        self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md', skill.read_text())
+
     def test_model_allocation(self):
         assignments = {
             'pr-reviewer-code': ('claude-opus-5-6', 'high'),
