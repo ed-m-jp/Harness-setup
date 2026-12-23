@@ -196,8 +196,8 @@ snapshot_summary() {
 
 
 checkout_matches() {
-  local data=$1 head expected branch sha candidate path="" field matches=0
-  IFS=$'\t' read -r head expected < <(jq -r '.data.repository.pullRequest|[.headRefName,.headRefOid]|@tsv' <<<"$data")
+  local data=$1 head expected expected_repo branch sha candidate target path="" field matches=0
+  IFS=$'\t' read -r head expected expected_repo < <(jq -r '.data.repository.pullRequest|[.headRefName,.headRefOid,.headRepository.nameWithOwner]|@tsv' <<<"$data")
   branch=$(git -C "$WATCH_CWD" branch --show-current 2>/dev/null) || { echo "checkout unavailable"; return 1; }
   candidate=$WATCH_CWD
   if [[ "$branch" != "$head" ]]; then
@@ -215,6 +215,12 @@ checkout_matches() {
   [[ "$branch" == "$head" ]] || { echo "checkout branch changed"; return 1; }
   sha=$(git -C "$candidate" rev-parse HEAD 2>/dev/null) || { echo "local HEAD unavailable"; return 1; }
   [[ "$sha" == "$expected" ]] || { echo "local HEAD differs from the observed PR head"; return 1; }
+  # Verify the actual selected checkout, including branch-specific push remotes.
+  # Do not acknowledge feedback until all three identity components match.
+  target=$(push_target "git push" "$candidate" checkout) || { echo "checkout push repository unavailable or ambiguous"; return 1; }
+  jq -e --arg branch "$head" --arg sha "$expected" --arg repo "$expected_repo" '
+    .branch==$branch and .sha==$sha and .repo==($repo|ascii_downcase)' <<<"$target" >/dev/null ||
+    { echo "checkout push repository or head differs from the observed PR head"; return 1; }
   WATCH_CWD=$candidate
 }
 deliver() {
@@ -316,8 +322,9 @@ arm() {
 }
 # Resolve literal single-branch pushes only. Never execute the hook's command text.
 # Unknown commands leave monitoring to the existing explicit recovery path.
+# Checkout mode resolves the configured push identity without inferring a refspec.
 push_target() {
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$1" "$2" "${3:-push}" <<'PY'
 import json
 import os
 import re
@@ -325,7 +332,7 @@ import shlex
 import subprocess
 import sys
 
-cmd, cwd = sys.argv[1:]
+cmd, cwd, mode_kind = sys.argv[1:]
 try:
     if any(c in cmd for c in ("$", chr(96), "\n", "\r", "\\", "#", "~", "*", "?", "[", "]", "{", "}")):
         raise ValueError("non-literal command")
@@ -376,20 +383,21 @@ try:
         if not remote:
             remotes = git("remote").splitlines()
             remote = "origin" if "origin" in remotes else remotes[0] if len(remotes) == 1 else ""
-        mode = config("push.default") or "simple"
-        merge = config("branch." + branch + ".merge")
-        if mode not in ("simple", "current", "upstream") or config("remote." + remote + ".push"):
-            raise ValueError("ambiguous default refspec")
-        if mode == "upstream" and (remote != upstream or merge != "refs/heads/" + branch):
-            raise ValueError("different upstream")
-        if mode == "simple" and remote == upstream and merge and merge != "refs/heads/" + branch:
-            raise ValueError("different upstream")
+        if mode_kind == "push":
+            mode = config("push.default") or "simple"
+            merge = config("branch." + branch + ".merge")
+            if mode not in ("simple", "current", "upstream") or config("remote." + remote + ".push"):
+                raise ValueError("ambiguous default refspec")
+            if mode == "upstream" and (remote != upstream or merge != "refs/heads/" + branch):
+                raise ValueError("different upstream")
+            if mode == "simple" and remote == upstream and merge and merge != "refs/heads/" + branch:
+                raise ValueError("different upstream")
     if not remote or remote.startswith("-") or "\n" in remote or not branch:
         raise ValueError("unsupported remote or branch")
     if config("remote." + remote + ".mirror").lower() not in ("", "false", "no", "off", "0"):
         raise ValueError("mirror push")
     git("check-ref-format", "refs/heads/" + branch)
-    sha = git("rev-parse", "--verify", "refs/heads/" + branch)
+    sha = git("rev-parse", "--verify", "HEAD" if mode_kind == "checkout" else "refs/heads/" + branch)
     urls = git("remote", "get-url", "--push", "--all", remote).splitlines()
     if len(urls) != 1:
         raise ValueError("ambiguous remote")

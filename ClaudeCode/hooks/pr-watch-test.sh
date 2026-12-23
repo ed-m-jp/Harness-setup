@@ -233,8 +233,10 @@ expect "different local head refuses remediation" has "local HEAD differs"
 expect "wrong head consumes no round" round_is 0
 
 run_case wrong-repo 0 '[]' -- "{\"headRepo\":\"other/widgets\", \"threads\":[$HUMAN]}"
-expect "same branch and SHA in another repository carries observed head repository" has '"headRepository":"other/widgets"'
-expect "observed identity is not mutation authorization" has "Observed identity is not mutation authorization"
+expect "same branch and SHA in another repository refused" has "checkout push repository or head differs"
+expect "wrong repository consumes no round" round_is 0
+expect "wrong repository remains unseen" jq -e '.seen==[] and .watch==null' "$D/state.json"
+expect "wrong repository never invokes handler" lacks "Invoke /pr-watch-handler"
 
 run_case settled-disappeared 0 '[]' PR_WATCH_QUIET=1 -- "{\"threads\":[$HUMAN]}" '{}'
 expect "disappeared feedback does not deliver empty round" round_is 0
@@ -417,6 +419,28 @@ run_case worktree-elsewhere 0 '[]' -- "$WT_SPEC"
 expect "linked checkout found" has "round 1/6"
 expect "wake names linked checkout" has "$(printf 'Observed checkout: %q' "$WT")"
 expect "worktree feedback persisted" seen_has C1
+run_case worktree-delivery-wrong-repo 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"other/widgets\",\"threads\":[$HUMAN]}"
+expect "linked checkout with wrong repository refused" has "checkout push repository or head differs"
+expect "wrong linked repository consumes no round" round_is 0
+expect "wrong linked repository feedback remains unseen" jq -e '.seen==[] and .watch==null' "$D/state.json"
+expect "wrong linked repository never invokes handler" lacks "Invoke /pr-watch-handler"
+
+# A linked branch can push to a different repository from the session branch.
+git -C "$WT" remote add fork git@github.com:fork/widgets.git || exit 1
+git -C "$WT" config branch.wt-branch.pushRemote fork || exit 1
+run_case worktree-fork-head 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"fork/widgets\",\"threads\":[$HUMAN]}"
+expect "branch-specific fork push remote accepted" has "round 1/6"
+expect "fork notification names linked checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+run_case worktree-push-remote-mismatch 0 '[]' -- "$WT_SPEC"
+expect "branch-specific push remote takes precedence over origin" has "checkout push repository or head differs"
+expect "remote override mismatch remains unseen" jq -e '.round==0 and .seen==[] and .watch==null' "$D/state.json"
+git -C "$WT" remote set-url --add --push fork git@github.com:fork/widgets.git || exit 1
+git -C "$WT" remote set-url --add --push fork git@github.com:other/widgets.git || exit 1
+run_case worktree-ambiguous-push-urls 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"fork/widgets\",\"threads\":[$HUMAN]}"
+expect "multiple push destinations refused" has "checkout push repository unavailable or ambiguous"
+expect "ambiguous push destinations remain unseen" jq -e '.round==0 and .seen==[] and .watch==null' "$D/state.json"
+git -C "$WT" config --unset branch.wt-branch.pushRemote || exit 1
+git -C "$WT" remote remove fork || exit 1
 run_case worktree-wrong-sha 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$SHA\",\"threads\":[$HUMAN]}"
 expect "stale linked checkout refused" has "local HEAD differs"
 expect "stale checkout consumes no round" round_is 0
