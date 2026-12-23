@@ -226,7 +226,16 @@ checkout_matches() {
 deliver() {
   local data=$1 items=$2 appr=$3 round window_round items_file ncom nchk ncon
   if ! checkout_matches "$data" >&2; then
-    echo "PR review watch: $URL checkout mismatch. Don't fix anything or switch branches; ask Edward and rearm when correct." >&2; exit 2
+    # Delivery holds the verified owner's lock. Release it without acknowledging feedback.
+    if update_state '.watch=null'; then
+      unlock_state
+      trap - EXIT
+    else
+      echo "PR review watch: cannot release polling ownership; inspect status before recovery." >&2
+      unlock_state
+    fi
+    echo "PR review watch: $URL checkout mismatch. Don't fix anything or switch branches; ask Edward and rearm when correct." >&2
+    exit 2
   fi
   round=$(( $(jq -r '.round' <<<"$STATE") + 1 ))
   window_round=$(( round - $(jq -r '.window_start // 0' <<<"$STATE") ))
