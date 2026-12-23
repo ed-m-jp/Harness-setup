@@ -233,8 +233,10 @@ expect "different local head refuses remediation" has "local HEAD differs"
 expect "wrong head consumes no round" round_is 0
 
 run_case wrong-repo 0 '[]' -- "{\"headRepo\":\"other/widgets\", \"threads\":[$HUMAN]}"
-expect "same branch and SHA in another repository carries observed head repository" has '"headRepository":"other/widgets"'
-expect "observed identity is not mutation authorization" has "Observed identity is not mutation authorization"
+expect "same branch and SHA in another repository refused" has "checkout push repository or head differs"
+expect "wrong repository consumes no round" round_is 0
+expect "wrong repository remains unseen" jq -e '.seen==[] and .watch==null' "$D/state.json"
+expect "wrong repository never invokes handler" lacks "Invoke /pr-watch-handler"
 
 run_case settled-disappeared 0 '[]' PR_WATCH_QUIET=1 -- "{\"threads\":[$HUMAN]}" '{}'
 expect "disappeared feedback does not deliver empty round" round_is 0
@@ -275,12 +277,15 @@ expect "notification includes observed checkout" has "Observed checkout:"
 mkdir -p "$ROOT/push-bin"
 cat >"$ROOT/push-bin/gh" <<'EOF'
 #!/usr/bin/env bash
-[[ "$1" == pr && "$2" == view ]] || exit 99
+[[ "$1" == pr && "$2" == list && "$3" == --head && "$4" == "${PR_WATCH_TEST_BRANCH:-pr-branch}" ]] || exit 99
 if [[ "${PR_WATCH_TEST_LOOKUP_FAIL:-0}" == 1 ]]; then
   printf 'lookup attempted\n' > "$PR_WATCH_TEST_LOOKUP_LOG"
   exit 1
 fi
-printf '%s\n' 'https://github.com/acme/widgets/pull/777'
+sha=$(git rev-parse --verify "refs/heads/$4") || exit 1
+jq -nc --arg branch "$4" --arg sha "${PR_WATCH_TEST_HEAD_SHA:-$sha}" --arg owner "${PR_WATCH_TEST_HEAD_OWNER:-acme}" \
+  --argjson count "${PR_WATCH_TEST_PR_COUNT:-1}" \
+  '[range($count) | {url:"https://github.com/acme/widgets/pull/\(777+.)",state:"OPEN",headRefName:$branch,headRefOid:$sha,headRepository:{name:"widgets"},headRepositoryOwner:{login:$owner}}]'
 EOF
 chmod 700 "$ROOT/push-bin/gh"
 THIRD=$(thread T6 C6 reviewer-later User)
@@ -402,5 +407,65 @@ git -C "$REPO" remote set-url origin https://github.com/acme/widgets.git
 run_case plugin-handler 0 '[]' "CLAUDE_PLUGIN_ROOT=$ROOT/plugin with spaces" -- "{\"threads\":[$HUMAN]}"
 expect "plugin hook wakes namespaced handler" has "Invoke /harness:pr-watch-handler in this session"
 expect "plugin notification preserves round evidence" jq -e 'map(.id)==["C1"]' "$D/round-1.json"
+# Restore local worktree scenarios without relaxing head validation.
+WT="$ROOT/worktree with spaces"
+git -C "$REPO" worktree add -q -b wt-branch "$WT" || exit 1
+git -C "$WT" -c user.name=t -c user.email=t@t commit -q --allow-empty -m worktree || exit 1
+WT_SHA=$(git -C "$WT" rev-parse HEAD) || exit 1
+git -C "$WT" config branch.wt-branch.remote origin
+git -C "$WT" config branch.wt-branch.merge refs/heads/wt-branch
+WT_SPEC="{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"threads\":[$HUMAN]}"
+run_case worktree-elsewhere 0 '[]' -- "$WT_SPEC"
+expect "linked checkout found" has "round 1/6"
+expect "wake names linked checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+expect "worktree feedback persisted" seen_has C1
+run_case worktree-delivery-wrong-repo 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"other/widgets\",\"threads\":[$HUMAN]}"
+expect "linked checkout with wrong repository refused" has "checkout push repository or head differs"
+expect "wrong linked repository consumes no round" round_is 0
+expect "wrong linked repository feedback remains unseen" jq -e '.seen==[] and .watch==null' "$D/state.json"
+expect "wrong linked repository never invokes handler" lacks "Invoke /pr-watch-handler"
+
+# A linked branch can push to a different repository from the session branch.
+git -C "$WT" remote add fork git@github.com:fork/widgets.git || exit 1
+git -C "$WT" config branch.wt-branch.pushRemote fork || exit 1
+run_case worktree-fork-head 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"fork/widgets\",\"threads\":[$HUMAN]}"
+expect "branch-specific fork push remote accepted" has "round 1/6"
+expect "fork notification names linked checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+run_case worktree-push-remote-mismatch 0 '[]' -- "$WT_SPEC"
+expect "branch-specific push remote takes precedence over origin" has "checkout push repository or head differs"
+expect "remote override mismatch remains unseen" jq -e '.round==0 and .seen==[] and .watch==null' "$D/state.json"
+git -C "$WT" remote set-url --add --push fork git@github.com:fork/widgets.git || exit 1
+git -C "$WT" remote set-url --add --push fork git@github.com:other/widgets.git || exit 1
+run_case worktree-ambiguous-push-urls 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$WT_SHA\",\"headRepo\":\"fork/widgets\",\"threads\":[$HUMAN]}"
+expect "multiple push destinations refused" has "checkout push repository unavailable or ambiguous"
+expect "ambiguous push destinations remain unseen" jq -e '.round==0 and .seen==[] and .watch==null' "$D/state.json"
+git -C "$WT" config --unset branch.wt-branch.pushRemote || exit 1
+git -C "$WT" remote remove fork || exit 1
+run_case worktree-wrong-sha 0 '[]' -- "{\"head\":\"wt-branch\",\"sha\":\"$SHA\",\"threads\":[$HUMAN]}"
+expect "stale linked checkout refused" has "local HEAD differs"
+expect "stale checkout consumes no round" round_is 0
+expect "stale feedback remains unseen" jq -e '.seen==[]' "$D/state.json"
+
+CMD="git push -u origin wt-branch" run_case worktree-named-push 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch -- "$WT_SPEC"
+expect "named branch push selects its PR" has "round 1/6"
+expect "named push wakes linked checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+CMD="cd \"$WT\" && git push" run_case worktree-cd-push 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch -- "$WT_SPEC"
+expect "quoted cd push resolves actual checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+CMD="git -C \"$WT\" push origin HEAD:refs/heads/wt-branch" run_case worktree-git-c 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch -- "$WT_SPEC"
+expect "quoted git -C push resolves actual checkout" has "$(printf 'Observed checkout: %q' "$WT")"
+
+CMD="git push -u origin wt-branch" run_case worktree-no-pr 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch PR_WATCH_TEST_PR_COUNT=0 -- "$WT_SPEC"
+expect "no matching PR leaves state alone" test "$CODE" = 0 -a "$CALLS" = 0
+CMD="git push -u origin wt-branch" run_case worktree-ambiguous-pr 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch PR_WATCH_TEST_PR_COUNT=2 -- "$WT_SPEC"
+expect "multiple matching PRs do not arm" test "$CODE" = 0 -a "$CALLS" = 0
+CMD="git push -u origin wt-branch" run_case worktree-wrong-repo 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch PR_WATCH_TEST_HEAD_OWNER=other -- "$WT_SPEC"
+expect "same branch and SHA in another repository do not arm" test "$CODE" = 0 -a "$CALLS" = 0
+CMD="git push -u origin wt-branch" run_case worktree-wrong-head 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch PR_WATCH_TEST_HEAD_SHA="$SHA" -- "$WT_SPEC"
+expect "different PR head SHA does not arm" test "$CODE" = 0 -a "$CALLS" = 0
+CMD="git push origin wt-branch pr-branch" run_case multi-ref-push 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch -- "$WT_SPEC"
+expect "multi-ref push does not guess" test "$CODE" = 0 -a "$CALLS" = 0
+CMD="git push origin wt-branch && echo done" run_case compound-push 0 '[]' PATH="$ROOT/push-bin:$PATH" PR_WATCH_TEST_BRANCH=wt-branch -- "$WT_SPEC"
+expect "unsupported compound push does not guess" test "$CODE" = 0 -a "$CALLS" = 0
+
 echo "$PASS passed, $FAIL failed"
 (( FAIL == 0 ))

@@ -196,17 +196,46 @@ snapshot_summary() {
 
 
 checkout_matches() {
-  local data=$1 head expected branch sha
-  IFS=$'\t' read -r head expected < <(jq -r '.data.repository.pullRequest|[.headRefName,.headRefOid]|@tsv' <<<"$data")
+  local data=$1 head expected expected_repo branch sha candidate target path="" field matches=0
+  IFS=$'\t' read -r head expected expected_repo < <(jq -r '.data.repository.pullRequest|[.headRefName,.headRefOid,.headRepository.nameWithOwner]|@tsv' <<<"$data")
   branch=$(git -C "$WATCH_CWD" branch --show-current 2>/dev/null) || { echo "checkout unavailable"; return 1; }
-  [[ "$branch" == "$head" ]] || { echo "its branch $head isn't checked out in $WATCH_CWD (it's on $branch)"; return 1; }
-  sha=$(git -C "$WATCH_CWD" rev-parse HEAD 2>/dev/null) || { echo "local HEAD unavailable"; return 1; }
+  candidate=$WATCH_CWD
+  if [[ "$branch" != "$head" ]]; then
+    # Only linked worktrees of this repository; never switch branches.
+    while IFS= read -r -d '' field; do
+      case "$field" in
+        'worktree '*) path=${field#worktree } ;;
+        "branch refs/heads/$head") [[ -n "$path" ]] && { candidate=$path; matches=$((matches+1)); } ;;
+        '') path="" ;;
+      esac
+    done < <(git -C "$WATCH_CWD" worktree list --porcelain -z 2>/dev/null)
+    [[ "$matches" == 1 ]] || { echo "its branch $head isn't checked out uniquely in the linked worktrees of $WATCH_CWD"; return 1; }
+  fi
+  branch=$(git -C "$candidate" branch --show-current 2>/dev/null) || { echo "checkout unavailable"; return 1; }
+  [[ "$branch" == "$head" ]] || { echo "checkout branch changed"; return 1; }
+  sha=$(git -C "$candidate" rev-parse HEAD 2>/dev/null) || { echo "local HEAD unavailable"; return 1; }
   [[ "$sha" == "$expected" ]] || { echo "local HEAD differs from the observed PR head"; return 1; }
+  # Verify the actual selected checkout, including branch-specific push remotes.
+  # Do not acknowledge feedback until all three identity components match.
+  target=$(push_target "git push" "$candidate" checkout) || { echo "checkout push repository unavailable or ambiguous"; return 1; }
+  jq -e --arg branch "$head" --arg sha "$expected" --arg repo "$expected_repo" '
+    .branch==$branch and .sha==$sha and .repo==($repo|ascii_downcase)' <<<"$target" >/dev/null ||
+    { echo "checkout push repository or head differs from the observed PR head"; return 1; }
+  WATCH_CWD=$candidate
 }
 deliver() {
   local data=$1 items=$2 appr=$3 round window_round items_file ncom nchk ncon
   if ! checkout_matches "$data" >&2; then
-    echo "PR review watch: $URL checkout mismatch. Don't fix anything or switch branches; ask Edward and rearm when correct." >&2; exit 2
+    # Delivery holds the verified owner's lock. Release it without acknowledging feedback.
+    if update_state '.watch=null'; then
+      unlock_state
+      trap - EXIT
+    else
+      echo "PR review watch: cannot release polling ownership; inspect status before recovery." >&2
+      unlock_state
+    fi
+    echo "PR review watch: $URL checkout mismatch. Don't fix anything or switch branches; ask Edward and rearm when correct." >&2
+    exit 2
   fi
   round=$(( $(jq -r '.round' <<<"$STATE") + 1 ))
   window_round=$(( round - $(jq -r '.window_start // 0' <<<"$STATE") ))
@@ -300,8 +329,97 @@ arm() {
   unlock_state
   watch_loop
 }
+# Resolve literal single-branch pushes only. Never execute the hook's command text.
+# Unknown commands leave monitoring to the existing explicit recovery path.
+# Checkout mode resolves the configured push identity without inferring a refspec.
+push_target() {
+  python3 - "$1" "$2" "${3:-push}" <<'PY'
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+cmd, cwd, mode_kind = sys.argv[1:]
+try:
+    if any(c in cmd for c in ("$", chr(96), "\n", "\r", "\\", "#", "~", "*", "?", "[", "]", "{", "}")):
+        raise ValueError("non-literal command")
+    lexer = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    args = list(lexer)
+    if args[:1] == ["cd"] and len(args) >= 4 and args[2] == "&&":
+        if args[1].startswith("-") or (not os.path.isabs(args[1]) and os.environ.get("CDPATH")):
+            raise ValueError("ambiguous cd")
+        cwd, args = os.path.join(cwd, args[1]), args[3:]
+    if args[:2] == ["git", "-C"] and len(args) >= 4:
+        cwd, args = os.path.join(cwd, args[2]), ["git"] + args[3:]
+    if args[:2] != ["git", "push"] or any(a in (";", "&", "&&", "|", "||", "(", ")", "<", ">") for a in args[2:]):
+        raise ValueError("not a simple push")
+    args = args[2:]
+    while args and args[0] in ("-u", "--set-upstream", "--porcelain"):
+        args.pop(0)
+    if len(args) > 2 or any(a.startswith("-") for a in args):
+        raise ValueError("unsupported push")
+
+    def git(*argv):
+        return subprocess.check_output(["git", "-C", cwd, *argv], stderr=subprocess.DEVNULL, text=True, timeout=5).rstrip("\n")
+
+    def config(key):
+        try:
+            return git("config", "--get-all", key)
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1:
+                raise
+            return ""
+
+    cwd = git("rev-parse", "--show-toplevel")
+    current = git("branch", "--show-current")
+    remote = args[0] if args else ""
+    if len(args) == 2:
+        source, sep, dest = args[1].partition(":")
+        branch = current if source == "HEAD" else source.removeprefix("refs/heads/")
+        if not branch or (sep and dest not in (branch, "refs/heads/" + branch)):
+            raise ValueError("different destination or deletion")
+        if not sep and config("remote." + remote + ".push"):
+            raise ValueError("configured destination mapping")
+    else:
+        branch = current
+        if not branch:
+            raise ValueError("detached checkout")
+        upstream = config("branch." + branch + ".remote")
+        remote = remote or config("branch." + branch + ".pushRemote") or config("remote.pushDefault") or upstream
+        if not remote:
+            remotes = git("remote").splitlines()
+            remote = "origin" if "origin" in remotes else remotes[0] if len(remotes) == 1 else ""
+        if mode_kind == "push":
+            mode = config("push.default") or "simple"
+            merge = config("branch." + branch + ".merge")
+            if mode not in ("simple", "current", "upstream") or config("remote." + remote + ".push"):
+                raise ValueError("ambiguous default refspec")
+            if mode == "upstream" and (remote != upstream or merge != "refs/heads/" + branch):
+                raise ValueError("different upstream")
+            if mode == "simple" and remote == upstream and merge and merge != "refs/heads/" + branch:
+                raise ValueError("different upstream")
+    if not remote or remote.startswith("-") or "\n" in remote or not branch:
+        raise ValueError("unsupported remote or branch")
+    if config("remote." + remote + ".mirror").lower() not in ("", "false", "no", "off", "0"):
+        raise ValueError("mirror push")
+    git("check-ref-format", "refs/heads/" + branch)
+    sha = git("rev-parse", "--verify", "HEAD" if mode_kind == "checkout" else "refs/heads/" + branch)
+    urls = git("remote", "get-url", "--push", "--all", remote).splitlines()
+    if len(urls) != 1:
+        raise ValueError("ambiguous remote")
+    match = re.fullmatch(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?", urls[0])
+    if not match or match[2] in (".", ".."):
+        raise ValueError("unsupported push URL")
+    print(json.dumps({"cwd": cwd, "branch": branch, "sha": sha, "repo": (match[1] + "/" + match[2]).lower()}))
+except (ValueError, OSError, subprocess.SubprocessError):
+    sys.exit(1)
+PY
+}
 hook_mode() {
-  local input cmd event session cwd url output
+  local input cmd event session cwd url output target branch sha repo candidates
   # Accept paired single/double quotes around a literal URL, without evaluating shell text.
   local rearm_re='pr-watch\.sh["'"'"']?[[:space:]]+(start|rearm|restart|start-if-idle|rearm-if-idle)[[:space:]]+(["'"'"']?)(https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*/?)(["'"'"']?)([[:space:]]|$)'
   input=$(cat)
@@ -327,7 +445,18 @@ hook_mode() {
     [[ "$event" == PostToolUse && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] && arm "${BASH_REMATCH[3]}" "$session" "$cwd" explicit
   elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
-    url=$(cd "$cwd" 2>/dev/null && GH_HOST=github.com timeout 25s gh pr view --json url,state --jq 'select(.state=="OPEN")|.url' 2>/dev/null) || exit 0
+    target=$(push_target "$cmd" "$cwd") || exit 0
+    cwd=$(jq -r '.cwd' <<<"$target")
+    branch=$(jq -r '.branch' <<<"$target")
+    sha=$(jq -r '.sha' <<<"$target")
+    repo=$(jq -r '.repo' <<<"$target")
+    candidates=$(cd "$cwd" && GH_HOST=github.com timeout 25s gh pr list --head "$branch" --state open --limit 100 --json url,state,headRefName,headRefOid,headRepository,headRepositoryOwner 2>/dev/null) || exit 0
+    # Match the pushed head repository, branch and SHA, not the session's PR.
+    url=$(jq -er --arg branch "$branch" --arg sha "$sha" --arg repo "$repo" '
+      select(type=="array" and length<100) |
+      [.[] | select(.state=="OPEN" and .headRefName==$branch and
+        ((.headRepositoryOwner.login+"/"+.headRepository.name)|ascii_downcase)==$repo)] |
+      select(length==1 and .[0].headRefOid==$sha) | .[0].url' <<<"$candidates" 2>/dev/null) || exit 0
     [[ -n "$url" ]] && arm "$url" "$session" "$cwd" push
   fi
   exit 0
