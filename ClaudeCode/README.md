@@ -42,6 +42,7 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 /harness:create-pr
 /harness:pr-watch-handler
 /harness:context-audit
+/harness:handoff [optional next-session focus]
 /harness:harness-audit reflect
 ```
 

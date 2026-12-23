@@ -20,7 +20,12 @@ class PluginPackaging(unittest.TestCase):
         self.assertEqual(market['plugins'][0]['source'], './ClaudeCode')
         self.assertEqual(market['plugins'][0]['name'], manifest['name'])
         self.assertNotIn('version', market['plugins'][0])
-        self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 20)
+        self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 21)
+        handoff = ROOT / 'skills/handoff/SKILL.md'
+        self.assertTrue(handoff.is_file())
+        fields = handoff.read_text().split('---')[1]
+        self.assertRegex(fields, r'(?m)^name: handoff$')
+        self.assertRegex(fields, r'(?m)^disable-model-invocation: true$')
         routing = ROOT / 'skills/who-should-it-be/SKILL.md'
         self.assertTrue(routing.is_file())
         self.assertIn('\nname: who-should-it-be\n', routing.read_text())
