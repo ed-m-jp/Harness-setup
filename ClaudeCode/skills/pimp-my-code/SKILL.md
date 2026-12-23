@@ -12,7 +12,7 @@ Own the authorized objective through implementation, verification and delivery. 
 
 - Existing approved plan: check current applicability, prerequisites, scope and verifiable outcomes; reuse it without interview-planner or another approval. Ask only material unresolved questions; pause for material changes requiring approval.
 - Otherwise, follow global Light/Standard/Deep policy: direct Light execution; compact Standard plan; Deep uses harness:interview-planner and obtains approval before implementation. Honor plan-only requests and reclassify if risk or complexity changes.
-- Execute through harness:workflow and testing. Verify meaningful steps before dependent work; keep the same objective and approved boundaries. Use harness:who-should-it-be for justified delegation/model choices, not fixed agent teams. Prefer current context and reuse valid findings. For multi-PR coordination, independent phased workstreams or delegated pimp-my-code, read [coordination](grimoire/coordination.md) at `${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md` only when needed.
+- Execute through harness:workflow and testing. Verify meaningful steps before dependent work; keep the same objective and approved boundaries. Use harness:who-should-it-be for model choices and justified delegation. Parallelize independent work when beneficial; prefer current context and reuse valid findings. For multi-PR coordination, independent phased workstreams or delegated pimp-my-code, read [coordination](grimoire/coordination.md) at `${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md` only when needed.
 
 ## Verify and deliver
 
