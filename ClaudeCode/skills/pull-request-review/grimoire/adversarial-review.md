@@ -1,6 +1,6 @@
 # Adversarial review
 
-The core owns severity and final status. Challenge credible findings scored 7+ and consequential disputed lower-score findings, even after direct review. Do not spend a challenge on a candidate already disproved by evidence. Use a single fresh harness:pr-reviewer-adversary (Fable High; Opus High fallback per harness:who-should-it-be). Do not fork the implementer's conversation.
+The core owns severity and final status. Challenge credible findings scored 7+ and consequential disputed lower-score findings, even after direct review. Do not spend a challenge on a candidate already disproved by evidence. Invoke harness:who-should-it-be and use a single fresh harness:pr-reviewer-adversary. Default pinned Opus 5.6 High; reserve Fable High for exceptionally complex challenges per the router. Severity alone does not require Fable; do not add a second challenge merely to switch models. Do not fork the implementer's conversation.
 
 Assign unique stable IDs before challenge, including handoffs (e.g. L1, S2, SH1); group duplicates and preserve aliases. Pass the same scoped requirements, baseline/revision, correct read view, diff, relevant project guidance, evidence limitations and absolute shared finding-format path used for the initial review (prepare private scratch evidence only if needed), plus each candidate ID and verbatim claim. No source edits, execution of tests or external posts.
 
