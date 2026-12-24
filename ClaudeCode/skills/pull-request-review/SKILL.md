@@ -21,16 +21,16 @@ Use the requested target or unambiguous caller context. Only review existing Git
 
 Classify review risk independently of implementation depth. Dispatch at least one fresh independent reviewer subagent through the native Agent tool for local post-implementation changes authored by this session or its implementation agents, or when local authorship is unknown. Self-review, a role change in the main session or reuse of an implementing agent does not satisfy this requirement. Direct review is acceptable for low-risk changes known to be independently authored. Independence does not require a full panel.
 
-- Light: direct if independence is not required; otherwise fresh general reviewer (harness:pr-reviewer-code, Opus High).
+- Light: direct if independence is not required; otherwise fresh general reviewer (harness:pr-reviewer, general mode).
 - Standard: typically 1–2 independent general or relevant specialist reviewers when justified; meet the independence requirement.
 - Deep: independent coverage of consequential risks, typically 2–5 relevant reviewers.
-- Explicit `full-panel`: dispatch all five domain reviewers, including on documentation/config changes. Adversary is separate and conditional.
+- Explicit `full-panel`: dispatch five fresh reviewer instances, one per domain, including on documentation/config changes. Adversary is separate and conditional.
 
 These counts are guidelines except mandatory independence and explicit full-panel coverage. For material auth/security risks require independent security coverage. Load [independent review](grimoire/independent-review.md) only if delegating. Pass requirements and scoped evidence, not the implementer's conclusions. Cover correctness/requirements, security, regressions/edge cases, architecture/test gaps and performance/cost where applicable; directly cover remaining risks and identify skipped/blocked areas. Never substitute self-review for required independent coverage.
 
 ## Evaluate and finish
 
-Trace concrete triggers, reachability, impact and baseline difference; inspect evidence yourself. Assign stable IDs before challenge, deduplicate without renumbering. For credible findings scored 7+ or consequential disputed lower-score findings, load [adversarial review](grimoire/adversarial-review.md), even if the initial review was direct. Preserve Fable High default and one rebuttal maximum.
+Trace concrete triggers, reachability, impact and baseline difference; inspect evidence yourself. Assign stable IDs before challenge, deduplicate without renumbering. For credible findings scored 7+ or consequential disputed lower-score findings, load [adversarial review](grimoire/adversarial-review.md), even if the initial review was direct. Route via harness:who-should-it-be; preserve one rebuttal maximum.
 
 Keep confirmed findings at 5+ only. Separate material unresolved hypotheses and propose smallest failing-before/passing-after verification; caller executes when authorized. Verify that evidence still matches the target: refresh affected review after changes, including independent review of corrected self-authored changes.
 

@@ -2,7 +2,7 @@
 name: pr-reviewer-adversary
 description: Independently challenges review findings, technical claims and engineering decisions against evidence. Read-only. Available for direct requests and delegated review challenges.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: fable
+model: claude-opus-5-6
 effort: high
 ---
 

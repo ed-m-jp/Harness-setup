@@ -1,0 +1,10 @@
+# Edge-case review
+
+Find realistic failure scenarios introduced by the change.
+
+- Missing, null, empty, zero, negative, duplicate, extreme and malformed inputs; Unicode, encoding and size boundaries.
+- Time zones, clock skew, date/time boundaries, stale or deleted records and unusual state combinations.
+- Configuration and feature-flag combinations, compatibility variants and transitions.
+- External failures, timeouts, cancellations, partial writes, retries and recovery; check cleanup and idempotency.
+- Network loss/reconnect, asynchronous ordering, component/resource lifecycle and platform differences where relevant.
+- Name a regression scenario for each confirmed issue.
