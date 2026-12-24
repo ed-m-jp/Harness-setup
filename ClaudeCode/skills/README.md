@@ -9,7 +9,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 | Skill | Purpose | When to use |
 | --- | --- | --- |
 | [`interview-planner`](interview-planner/SKILL.md) | Clarify requirements and produce evidence-driven plans with checkable completion gates. | Request a plan or use for Deep work; no implementation. Deep plans require approval. |
-| [`pimp-my-code`](pimp-my-code/SKILL.md) | Deliver clear, low-risk tasks through implementation, independent review, QA and a scoped draft PR. | Invoke for authorized Light delivery; delegated use inherits authority. Implementation-only scope stops at verified changes. |
+| [`pimp-my-code`](pimp-my-code/SKILL.md) | Coordinate Light, Standard and Deep implementation, independent review, QA and authorized draft delivery. | Use for a task, approved plan or selected step. Delegation inherits scope; implementation-only work stops at verified changes. |
 | [`workflow`](workflow/SKILL.md) | Execute scoped changes and approved plans with observable completion criteria. | Used during implementation; handles phases, regression checks and completion. |
 | [`who-should-it-be`](who-should-it-be/SKILL.md) | Choose models and reasoning effort based on task complexity and delegation value. | Consult when selecting models or delegating; does not switch the running session automatically. |
 
@@ -72,6 +72,6 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 /harness:handoff [optional next-session focus]
 ```
 
-A typical authorized Light delivery coordinates workflow, testing, local independent review, QA and create-pr; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).
+Authorized delivery at any depth coordinates workflow, testing, local independent review, QA and create-pr; Deep requires an approved plan, and selected steps respect their scope. Multi-PR coordination and delegated runs use the on-demand coordination Grimoire; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).
 
 This catalogue is documentation only. Keep it in sync when skills are added, renamed or retired; do not import it into always-loaded agent instructions.

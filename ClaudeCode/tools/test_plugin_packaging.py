@@ -50,6 +50,12 @@ class PluginPackaging(unittest.TestCase):
             self.assertNotRegex(path.read_text(), r'harness:pr-reviewer-(?:code|logic|security|bigo|edgecase)\b',
                                 str(path))
 
+    def test_pimp_my_code_coordination_reference(self):
+        skill = ROOT / 'skills/pimp-my-code/SKILL.md'
+        grimoire = skill.parent / 'grimoire/coordination.md'
+        self.assertTrue(grimoire.is_file())
+        self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md', skill.read_text())
+
     def test_model_allocation(self):
         assignments = {
             'pr-reviewer': ('claude-opus-5-6', 'high'),

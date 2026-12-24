@@ -34,6 +34,8 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 
 ```text
 /harness:pimp-my-code <task>
+/harness:pimp-my-code Implement the approved PLAN.md
+/harness:pimp-my-code Implement step 3 of PLAN.md
 /harness:who-should-it-be
 /harness:interview-planner <task>
 /harness:pull-request-review local
@@ -45,6 +47,8 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 /harness:handoff [optional next-session focus]
 /harness:harness-audit reflect
 ```
+
+Pimp-my-code adapts to Light, Standard and Deep work. It reuses applicable approved plans, coordinates scoped steps and PR dependencies, and delegates only when beneficial. An intermediate step does not imply PR authority; Deep work without an approved plan waits for approval. Independent review, QA, delivery and human merge gates remain unchanged.
 
 Use actual installed plugin root supplied by skill context for bundled commands, not a hard-coded cache directory. Claude Code expands the plugin root inside skill and agent content and hook configuration; it is not a general Bash environment variable. PR-watch status/peek and conditional recovery use the bundled script, e.g. `bash "<installed-plugin-root>/hooks/pr-watch.sh" status`. Ordinary start/rearm/restart are deliberately operator-directed; conditional commands preserve owners/stops/exhaustion. Watch state remains under the existing private user state root, not the versioned plugin cache. Verify local worktree customizations and reviewer settings before switching.
 
