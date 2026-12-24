@@ -30,21 +30,30 @@ class PluginPackaging(unittest.TestCase):
         self.assertTrue(routing.is_file())
         self.assertIn('\nname: who-should-it-be\n', routing.read_text())
         self.assertFalse((ROOT / 'skills/personas').exists())
-        self.assertEqual(len(list(ROOT.glob('agents/*.md'))), 8)
+        self.assertEqual({p.stem for p in ROOT.glob('agents/*.md')},
+                         {'pr-reviewer', 'pr-reviewer-adversary', 'qa-agent', 'qa-agent-non-browser'})
         self.assertFalse((ROOT / 'settings.json').exists())
         for name in ('local/settings.example.json', 'projectSetting/settings.json'):
             self.assertNotIn('hooks', json.loads((ROOT / name).read_text()))
         settings = json.loads((ROOT / 'local/settings.example.json').read_text())
         self.assertEqual(settings['attribution'], {'commit': '', 'pr': ''})
 
+    def test_review_domains(self):
+        review = ROOT / 'skills/pull-request-review'
+        domains = review / 'grimoire/domains'
+        self.assertEqual({p.stem for p in domains.glob('*.md')},
+                         {'code', 'logic', 'security', 'bigo', 'edgecase'})
+        fields = (ROOT / 'agents/pr-reviewer.md').read_text().split('---')[1]
+        self.assertRegex(fields, r'(?m)^tools: Read, Grep, Glob, Bash, WebFetch$')
+        self.assertRegex(fields, r'(?m)^disallowedTools: Write, Edit, NotebookEdit, Agent$')
+        for path in (ROOT / 'skills').rglob('*.md'):
+            self.assertNotRegex(path.read_text(), r'harness:pr-reviewer-(?:code|logic|security|bigo|edgecase)\b',
+                                str(path))
+
     def test_model_allocation(self):
         assignments = {
-            'pr-reviewer-code': ('claude-opus-5-6', 'high'),
-            'pr-reviewer-logic': ('claude-opus-5-6', 'high'),
-            'pr-reviewer-security': ('claude-opus-5-6', 'high'),
-            'pr-reviewer-bigo': ('claude-opus-5-6', 'high'),
-            'pr-reviewer-edgecase': ('claude-sonnet-5-6', 'high'),
-            'pr-reviewer-adversary': ('fable', 'high'),
+            'pr-reviewer': ('claude-opus-5-6', 'high'),
+            'pr-reviewer-adversary': ('claude-opus-5-6', 'high'),
             'qa-agent': ('claude-sonnet-5-6', 'medium'),
             'qa-agent-non-browser': ('claude-sonnet-5-6', 'medium'),
         }
