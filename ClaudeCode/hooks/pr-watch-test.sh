@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # Tests for pr-watch.sh: runs the real hook against fake GitHub replies, in a temp folder. Touches no real PR.
-# Run: bash ~/.claude/hooks/pr-watch-test.sh   (about 40 s)
+# Run in an isolated HOME with both watcher scripts copied into .claude/hooks (see CI).
 set -uo pipefail
 HOOK="$HOME/.claude/hooks/pr-watch.sh"
-bash -n "$HOOK" || exit 1
+SESSION_END="$HOME/.claude/hooks/pr-watch-session-end.sh"
+bash -n "$HOOK" && bash -n "$SESSION_END" || exit 1
 URL="https://github.com/acme/widgets/pull/777"
-ROOT=$(mktemp -d)
-# Removed on exit, interrupted runs included; kept when a check failed so it can be inspected.
-trap '[[ $FAIL == 0 && $ROOT == /tmp/tmp.* ]] && rm -r -- "$ROOT"' EXIT
+ROOT=$(mktemp -d "${TMPDIR:-/tmp}/pr-watch-test.XXXXXXXX") || exit 1
+# Normalize macOS temporary-directory symlinks to match git worktree paths.
+ROOT=$(cd -- "$ROOT" && pwd -P) || exit 1
+PASS=0; FAIL=0
+# Clean up only our generated directory on success; retain failing fixtures.
+trap '[[ $FAIL == 0 && $ROOT == */pr-watch-test.* && -d "$ROOT" && ! -L "$ROOT" ]] && rm -r -- "$ROOT"' EXIT
 REPO="$ROOT/repo"; BRANCH="pr-branch"
 git init -q -b "$BRANCH" "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init || exit 1
 git -C "$REPO" remote add origin https://github.com/acme/widgets.git || exit 1
 SHA=$(git -C "$REPO" rev-parse HEAD) || exit 1
-PASS=0; FAIL=0
 
 check()  { jq -nc --arg n "$1" --arg s "$2" --arg c "$3" --argjson id "$4" --arg app "${5:-github-actions}" \
   '{__typename: "CheckRun", databaseId: $id, name: $n, status: $s, conclusion: (if $c == "" then null else $c end), detailsUrl: "https://github.com/acme/widgets/runs/\($id)", checkSuite: {app: {slug: $app}}}'; }
@@ -90,6 +93,29 @@ HUMAN=$(thread T1 C1 reviewer-bob User)
 BOT=$(thread T2 C2 coderabbitai Bot)
 RESOLVED=$(thread T3 C3 reviewer-carol User true)
 MINE=$(thread T4 C4 me-dev User)
+
+# Exercise legacy migration with a live PID, a vanished PID and an invalid probe.
+CMD="ls -la" run_case legacy-pid 0 '[]' -- '{}'
+printf '%s\n' "$$" > "$D/pid"
+expect "live legacy process prevents migration" refuses state_cmd rearm "$URL"
+expect "live PID leaves legacy state intact" test ! -e "$D/state.json"
+mkdir -p "$CASE/python-bin" || exit 1
+printf '#!/bin/sh\nexit 1\n' > "$CASE/python-bin/python3"
+chmod 700 "$CASE/python-bin/python3"
+PATH="$CASE/python-bin:$PATH" expect "Python startup failure prevents migration" refuses state_cmd rearm "$URL"
+expect "Python startup failure leaves legacy state intact" test ! -e "$D/state.json"
+printf '#!/bin/sh\nexit 0\n' > "$CASE/python-bin/python3"
+PATH="$CASE/python-bin:$PATH" expect "successful probe without proof prevents migration" refuses state_cmd rearm "$URL"
+expect "missing proof leaves legacy state intact" test ! -e "$D/state.json"
+printf '%s\n' 999999999999999999999999999999 > "$D/pid"
+expect "inconclusive PID probe prevents migration" refuses state_cmd rearm "$URL"
+expect "inconclusive probe leaves legacy state intact" test ! -e "$D/state.json"
+bash -c 'exit 0' &
+legacy_pid=$!
+wait "$legacy_pid"
+printf '%s\n' "$legacy_pid" > "$D/pid"
+expect "vanished legacy process permits migration" state_cmd rearm "$URL"
+expect "legacy migration retains round and history" jq -e '.round==0 and .seen==[] and .watch==null' "$D/state.json"
 
 run_case merged 0 '[]' -- '{"state": "MERGED"}'
 expect "exits quietly" test "$CODE" = 0 -a -z "$OUT"
@@ -330,7 +356,7 @@ for (( attempt=0; attempt<100; attempt++ )); do
   [[ -n "$token" ]] && break
   sleep 0.05
 done
-expect "owner armed" test -n "$token"
+expect "owner armed with UUIDv4 token" jq -e '.watch.token | test("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")' "$D/state.json"
 run_hook "$input_b"
 expect "other automatic arm quiet" test "$CODE" = 0 -a -z "$OUT"
 expect "other arm cannot replace owner" jq -e --arg token "$token" '.watch.token==$token and .watch.session=="owner"' "$D/state.json"
@@ -341,10 +367,36 @@ expect "delayed conditional registration remains quiet" test "$CODE" = 0 -a -z "
 expect "conditional recovery preserves registered token even in same session" jq -e --arg token "$token" '.watch.token==$token and .watch.session=="owner"' "$D/state.json"
 expect "unrelated session end succeeds" state_cmd kill-session other
 expect "unrelated session keeps owner" jq -e --arg token "$token" '.watch.token==$token' "$D/state.json"
-expect "owner session end succeeds" state_cmd kill-session owner
+# Run the actual SessionEnd hook with a fake, read-only gh. The detached
+# prune must remove closed state but preserve open state and another owner.
+closed="$CASE/state/acme_widgets_778"
+other="$CASE/state/acme_widgets_779"
+mkdir -p "$closed" "$other" "$CASE/session-end-bin" || exit 1
+jq '.url="https://github.com/acme/widgets/pull/778"|.watch=null' "$D/state.json" > "$closed/state.json"
+jq '.url="https://github.com/acme/widgets/pull/779"|.watch.session="other"' "$D/state.json" > "$other/state.json"
+cat > "$CASE/session-end-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# Exact read-only command; all other calls fail without network access.
+[[ $# == 9 && "$1" == pr && "$2" == view && "$4" == --repo && "$5" == github.com/acme/widgets && "$6" == --json && "$7" == state && "$8" == --jq && "$9" == .state ]] || exit 99
+case "$3" in
+  https://github.com/acme/widgets/pull/777) echo OPEN ;;
+  https://github.com/acme/widgets/pull/778) echo MERGED ;;
+  *) exit 99 ;;
+esac
+EOF
+chmod 700 "$CASE/session-end-bin/gh"
+PR_WATCH_STATE_ROOT="$CASE/state" PATH="$CASE/session-end-bin:$PATH" bash "$SESSION_END" <<<'{"session_id":"owner"}'
+CODE=$?
+expect "actual SessionEnd hook launches cleanup" test "$CODE" = 0
 wait "$owner_pid"; CODE=$?
 expect "cancelled owner exits quietly" test "$CODE" = 0
-expect "session end keeps round" jq -e '.watch==null and .round==0' "$D/state.json"
+for (( attempt=0; attempt<200; attempt++ )); do
+  [[ ! -d "$closed" ]] && break
+  sleep 0.05
+done
+expect "detached prune removes merged state" test ! -d "$closed"
+expect "session end keeps open PR round" jq -e '.watch==null and .round==0' "$D/state.json"
+expect "session end preserves another owner" jq -e '.watch.session=="other" and .round==0' "$other/state.json"
 response=$(state_cmd rearm "$URL")
 run_hook "$(rearm_input "$response" owner "bash $HOOK rearm $URL")"
 expect "resumed session can monitor" has "nothing new"

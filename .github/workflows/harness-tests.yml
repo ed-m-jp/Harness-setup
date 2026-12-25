@@ -21,13 +21,38 @@ jobs:
         run: python3 ClaudeCode/hooks/qa-browser-lifecycle-test.py
 
   pr-watch:
-    name: PR watcher
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            name: PR watcher
+          - os: macos-latest
+            name: PR watcher (macOS)
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Install macOS watcher prerequisites
+        if: runner.os == 'macOS'
+        run: |
+          brew install bash flock jq
+          echo "$(brew --prefix bash)/bin" >> "$GITHUB_PATH"
+          if ! command -v timeout >/dev/null 2>&1; then
+            brew install coreutils
+            mkdir -p "$RUNNER_TEMP/pr-watch-bin"
+            ln -s "$(brew --prefix coreutils)/bin/gtimeout" "$RUNNER_TEMP/pr-watch-bin/timeout"
+            echo "$RUNNER_TEMP/pr-watch-bin" >> "$GITHUB_PATH"
+          fi
+      - name: Check watcher prerequisites
+        run: |
+          bash --version
+          bash -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) ))'
+          python3 --version
+          command -v flock timeout jq
       - name: Check watcher shell syntax
         run: bash -n ClaudeCode/hooks/pr-watch.sh && bash -n ClaudeCode/hooks/pr-watch-session-end.sh && bash -n ClaudeCode/hooks/pr-watch-test.sh
       - name: Run PR watcher fixture tests
@@ -36,7 +61,7 @@ jobs:
           test_home="$(mktemp -d)"
           trap 'rm -rf -- "$test_home"' EXIT
           mkdir -p "$test_home/.claude/hooks" "$test_home/bin"
-          cp ClaudeCode/hooks/pr-watch.sh "$test_home/.claude/hooks/"
+          cp ClaudeCode/hooks/pr-watch.sh ClaudeCode/hooks/pr-watch-session-end.sh "$test_home/.claude/hooks/"
           # Fixture tests must not access real GitHub PRs.
           printf '#!/bin/sh\nprintf "Unexpected real GitHub CLI invocation\\n" >&2\nexit 99\n' > "$test_home/bin/gh"
           chmod 700 "$test_home/bin/gh"

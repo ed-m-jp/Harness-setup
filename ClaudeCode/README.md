@@ -4,7 +4,22 @@ A private native plugin for engineering planning, implementation, independent re
 
 ## Install and update
 
-Requires Claude Code 2.1.354 or later (verify actual compatibility), Linux/WSL, Git, Bash, Python 3.9+, jq, flock, timeout, setsid and authenticated gh. Devsync also needs rsync/SSH and its local config; browser QA requires compatible headed playwright-cli. Install prerequisites separately through approved procedures.
+Requires Claude Code 2.1.354 or later (verify actual compatibility), Linux/WSL, Git, Bash 4.4+, Python 3.9+, jq, flock, timeout and authenticated gh. Devsync also needs rsync/SSH and its local config; browser QA requires compatible headed playwright-cli. Install prerequisites separately through approved procedures.
+
+macOS PR-watcher compatibility is checked separately in CI; full macOS harness support still requires the live migration pilot. The system Bash 3.2 is insufficient. With Homebrew, install the missing prerequisites as needed (`brew install bash flock jq`) and make the newer Bash, flock and a compatible timeout available on PATH **before launching Claude Code**. Keep the system timeout if available. Only if it is missing, install coreutils and append its gnubin directory rather than placing GNU utilities ahead of macOS system tools. For example, in the launch shell:
+
+```sh
+export PATH="$(brew --prefix bash)/bin:$PATH"
+if ! command -v timeout >/dev/null 2>&1; then
+  brew install coreutils
+  export PATH="$PATH:$(brew --prefix coreutils)/libexec/gnubin"
+fi
+bash --version
+python3 --version
+command -v flock timeout jq
+```
+
+Verify the same commands resolve inside the Claude Code session. Install Python 3.9+, Git and authenticated gh separately if missing. Do not assume the remaining harness workflows are macOS-compatible merely because the watcher fixtures pass.
 
 For local isolated testing, from repository root:
 
