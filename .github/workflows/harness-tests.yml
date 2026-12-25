@@ -39,9 +39,14 @@ jobs:
       - name: Install macOS watcher prerequisites
         if: runner.os == 'macOS'
         run: |
-          brew install bash flock coreutils jq
+          brew install bash flock jq
           echo "$(brew --prefix bash)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          if ! command -v timeout >/dev/null 2>&1; then
+            brew install coreutils
+            mkdir -p "$RUNNER_TEMP/pr-watch-bin"
+            ln -s "$(brew --prefix coreutils)/bin/gtimeout" "$RUNNER_TEMP/pr-watch-bin/timeout"
+            echo "$RUNNER_TEMP/pr-watch-bin" >> "$GITHUB_PATH"
+          fi
       - name: Check watcher prerequisites
         run: |
           bash --version

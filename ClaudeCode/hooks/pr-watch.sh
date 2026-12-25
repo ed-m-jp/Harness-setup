@@ -59,22 +59,25 @@ load_state() { # under lock; seen means notified, not resolved
   fi
   STATE=$(empty_state) || return 1
   if [[ -f "$DIR/round" && -f "$DIR/seen.json" ]]; then
-    local pid round stopped=false
+    local pid round stopped=false probe
     pid=$(cat "$DIR/pid" 2>/dev/null || true)
     # Refuse migration for a live PID or an inconclusive probe. Signal 0 does not
     # deliver a signal; only ESRCH proves the old process no longer exists.
     if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
-      python3 - "$pid" <<'PY'
+      probe=$(python3 - "$pid" <<'PY'
 import os
 import sys
 try:
     os.kill(int(sys.argv[1]), 0)
 except ProcessLookupError:
-    sys.exit(1)
+    print("gone")
 except (OSError, OverflowError, ValueError):
     sys.exit(2)
 PY
-      [[ $? == 1 ]] || return 1
+      ) || return 1
+      # A successful probe must explicitly confirm absence. Interpreter startup
+      # errors (including exit 1) never authorize migration.
+      [[ "$probe" == gone ]] || return 1
     fi
     round=$(cat "$DIR/round") || return 1
     [[ "$round" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
