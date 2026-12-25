@@ -61,7 +61,21 @@ load_state() { # under lock; seen means notified, not resolved
   if [[ -f "$DIR/round" && -f "$DIR/seen.json" ]]; then
     local pid round stopped=false
     pid=$(cat "$DIR/pid" 2>/dev/null || true)
-    [[ ! "$pid" =~ ^[1-9][0-9]*$ || ! -d "/proc/$pid" ]] || return 1
+    # Refuse migration for a live PID or an inconclusive probe. Signal 0 does not
+    # deliver a signal; only ESRCH proves the old process no longer exists.
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+      python3 - "$pid" <<'PY'
+import os
+import sys
+try:
+    os.kill(int(sys.argv[1]), 0)
+except ProcessLookupError:
+    sys.exit(1)
+except (OSError, OverflowError, ValueError):
+    sys.exit(2)
+PY
+      [[ $? == 1 ]] || return 1
+    fi
     round=$(cat "$DIR/round") || return 1
     [[ "$round" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
     [[ -f "$DIR/stopped" ]] && stopped=true
@@ -323,7 +337,7 @@ arm() {
     .stopped==false and (.round-(.window_start // 0))<$cap and
     (.watch==null or ($mode=="push" and .watch.session==$sid))
   ' >/dev/null <<<"$STATE" || { unlock_state; exit 0; }
-  TOKEN=$(cat /proc/sys/kernel/random/uuid) || exit 1
+  TOKEN=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 1
   WATCH_CWD=$wd
   update_state --arg token "$TOKEN" --arg sid "$2" '.watch={token:$token,session:$sid}' || exit 1
   unlock_state

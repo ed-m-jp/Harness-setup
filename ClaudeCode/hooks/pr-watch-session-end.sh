@@ -7,5 +7,7 @@ bash "$watcher" kill-session "$sid" || {
   echo "PR-watch session cancellation failed; inspect pending watchers." >&2
   exit 1
 }
-setsid nohup bash "$watcher" prune >/dev/null 2>&1 < /dev/null &
-exit 0
+# Launch an independent session without a platform-specific setsid executable.
+# Return a failure if the child cannot be launched; do not wait for pruning.
+python3 -c 'import subprocess, sys; subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)' \
+  bash "$watcher" prune
