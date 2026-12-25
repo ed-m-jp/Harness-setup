@@ -28,6 +28,8 @@ Do not activate alongside the legacy manual harness. Confirm exact installed rev
 
 Claude Code does not automatically load the plugin-root [CLAUDE.md](CLAUDE.md), [MEMORY.md](MEMORY.md) or personal memory files. Reconcile these into your actual user configuration; do not replace local knowledge. Use `harness:` namespaced skills and agents. Merge only reviewed keys from [local/settings.example.json](local/settings.example.json) into effective local settings. In particular use `"attribution": {"commit": "", "pr": ""}`; verify effective values in the intended session. Keep project/managed settings, existing permissions, unrelated plugins, personal paths, reviewer defaults, browser auth, model/effort and approved local customizations. Templates are references, not plugin-supplied permissions. Never copy another installation's permission grants or private values. Keep the global policy active, including human-only merge/ready authority. No plugin activation alone grants write permissions.
 
+Before copying the optional local `workflow-logs` marketplace setting, replace `/absolute/path/to/workflow-logs` with its actual absolute directory path on this machine. Enable the example status line only if `~/.claude/statusline-command.sh` exists locally.
+
 The plugin [hook registrations](hooks/hooks.json) are native; do not copy them into user/project settings. [Project settings example](projectSetting/settings.json) contains local permissions guidance, not hooks. Keep user/project denied paths and approved permissions; use narrower patterns as needed. Hook scope and tool permissions do not enforce all network boundaries.
 
 ## Commands
