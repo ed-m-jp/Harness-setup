@@ -40,17 +40,17 @@ class PluginPackaging(unittest.TestCase):
 
     def test_readability_and_rationale_contracts(self):
         skills = ROOT / 'skills'
-        for name in ('no-comments', 'why'):
+        for name in ('less-is-more', 'why'):
             skill = skills / name / 'SKILL.md'
             self.assertTrue(skill.is_file())
             self.assertIn('\nname: ' + name + '\n', skill.read_text())
         for name in ('pimp-my-code', 'create-pr', 'pr-watch-handler'):
             text = (skills / name / 'SKILL.md').read_text()
-            self.assertIn('harness:no-comments PASS', text)
-            self.assertIn('actual forked harness:no-comments skill', text)
+            self.assertIn('harness:less-is-more PASS', text)
+            self.assertIn('actual forked harness:less-is-more skill', text)
             self.assertIn('observed independent execution', text)
             self.assertIn('never self-certify', text)
-        readability = (skills / 'no-comments/SKILL.md').read_text()
+        readability = (skills / 'less-is-more/SKILL.md').read_text()
         self.assertIn('uncommented', readability)
         self.assertIn('harness:why', readability)
         fields = readability.split('---')[1]
@@ -63,10 +63,25 @@ class PluginPackaging(unittest.TestCase):
         self.assertIn('subjective naming preferences', readability)
         reviewer = (ROOT / 'agents/pr-reviewer.md').read_text()
         self.assertIn('Explicit readability mode:', reviewer)
-        self.assertNotIn('/skills/no-comments/SKILL.md', reviewer)
+        self.assertFalse((skills / 'no-comments').exists())
+        self.assertNotIn('/skills/less-is-more/SKILL.md', reviewer)
+        self.assertIn('redundant guards on validated paths', readability)
+        self.assertIn('type-system bypasses', readability)
+        self.assertIn('preserve required boundary validation', readability)
+        why = (skills / 'why/SKILL.md').read_text()
+        for field in ('context: fork', 'agent: Explore', 'model: claude-sonnet-5-6',
+                      'effort: high', 'background: false',
+                      'disallowed-tools: Write Edit NotebookEdit Agent'):
+            self.assertRegex(why.split('---')[1], r'(?m)^' + re.escape(field) + r'$')
+        self.assertIn('$ARGUMENTS', why)
+        self.assertIn('no arbitrary execution, edits, posts, delegation', why)
+        self.assertIn('~/.claude/CLAUDE.md', why)
+        self.assertIn('Exclude secrets, local configuration and unrelated private data', why)
+        self.assertIn('Missing material authority or policy: stop', why)
         self.assertNotRegex(reviewer.split('---')[1], r'(?m)^skills:')
         routing = (skills / 'who-should-it-be/SKILL.md').read_text()
-        self.assertIn('Readability: invoke the native forked harness:no-comments skill', routing)
+        self.assertIn('Readability: invoke the native forked harness:less-is-more skill', routing)
+        self.assertIn('Historical rationale: invoke native forked harness:why', routing)
 
     def test_review_domains(self):
         review = ROOT / 'skills/pull-request-review'

@@ -55,7 +55,7 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 /harness:pimp-my-code Implement step 3 of PLAN.md
 /harness:who-should-it-be
 /harness:interview-planner <task>
-/harness:no-comments [scope or diff]
+/harness:less-is-more [scope or diff]
 /harness:why <behaviour, symbol or decision>
 /harness:pull-request-review local
 /harness:pull-request-review local staged-only
@@ -67,7 +67,7 @@ The plugin [hook registrations](hooks/hooks.json) are native; do not copy them i
 /harness:harness-audit reflect
 ```
 
-Pimp-my-code adapts to Light, Standard and Deep work. It reuses applicable approved plans, coordinates scoped steps and PR dependencies, and delegates only when beneficial. An intermediate step does not imply PR authority; Deep work without an approved plan waits for approval. Independent readability inspection precedes final verification of source changes; review, QA, delivery and human merge gates remain unchanged. Why is read-only and on demand.
+Pimp-my-code adapts to Light, Standard and Deep work. It reuses applicable approved plans, coordinates scoped steps and PR dependencies, and delegates only when beneficial. An intermediate step does not imply PR authority; Deep work without an approved plan waits for approval. Independent readability and simplification inspection precedes final verification of source changes; review, QA, delivery and human merge gates remain unchanged. Why is a read-only foreground fork on demand. Replace old `/harness:no-comments` calls with `/harness:less-is-more`.
 
 Use actual installed plugin root supplied by skill context for bundled commands, not a hard-coded cache directory. Claude Code expands the plugin root inside skill and agent content and hook configuration; it is not a general Bash environment variable. PR-watch status/peek and conditional recovery use the bundled script, e.g. `bash "<installed-plugin-root>/hooks/pr-watch.sh" status`. Ordinary start/rearm/restart are deliberately operator-directed; conditional commands preserve owners/stops/exhaustion. Watch state remains under the existing private user state root, not the versioned plugin cache. Verify local worktree customizations and reviewer settings before switching.
 
