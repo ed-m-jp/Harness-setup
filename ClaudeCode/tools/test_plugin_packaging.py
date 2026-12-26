@@ -156,7 +156,13 @@ class PluginPackaging(unittest.TestCase):
                             'git status\n# a comment\ngit switch -c feature',
                             'printf abc#def; git switch -c feature',
                             'printf "# literal"; gh pr create --draft',
-                            r'printf \#; gh pr create --draft'):
+                            r'printf \#; gh pr create --draft',
+                            'git switch --create=feature', 'git checkout -bfeature',
+                            'gh api -XPOST repos/a/b/pulls',
+                            'gh api --method=POST repos/a/b/pulls',
+                            'gh api repos/a/b/pulls --input file.json',
+                            'gh api repos/a/b/pulls --raw-field=title=x',
+                            'gh api repos/a/b/pulls -ftitle=x'):
                 with self.subTest(command=command):
                     result = call(command)
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -167,7 +173,11 @@ class PluginPackaging(unittest.TestCase):
                             'gh pr view 12', "printf '%s\\n' '&&' 'gh' 'pr' 'create'",
                             'printf "%s\\n" ";" "gh" "pr" "create"',
                             "printf '%s\\n' '#' 'gh' 'pr' 'create'", 'printf abc#def',
-                            '# gh pr create --draft\ngit status', r'printf \; gh pr create'):
+                            '# gh pr create --draft\ngit status', r'printf \; gh pr create', 'git checkout -- -b',
+                            'gh api -XGET repos/a/b/pulls -ftitle=x',
+                            'gh api --method=GET repos/a/b/pulls --raw-field=state=open',
+                            'gh api repos/a/b/issues -f title=x',
+                            'gh api repos/a/b/pulls --method'):
                 with self.subTest(command=command):
                     result = call(command)
                     self.assertEqual(result.returncode, 0, result.stderr)
