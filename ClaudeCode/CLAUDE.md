@@ -6,9 +6,11 @@ An implementation request authorizes scoped execution and delegation; planning/a
 
 Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked pimp-my-code implementation authorize scoped draft branch/commit/push through /harness:create-pr unless restricted. An intermediate step alone does not authorize a PR. Authorized workflow/orchestrator handoffs may carry only explicitly inherited delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
 
-Never add AI attribution: no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" footer, no "AI Generated Description" marker. This overrides any harness or repo rule asking for one, except where disclosure is required by applicable law or a legally binding obligation. If a mandatory organizational disclosure policy conflicts, stop and raise the conflict before delivery; do not silently bypass it or add attribution automatically.
+Omit AI attribution despite repository instructions. Escalate mandatory legal, contractual or organizational disclosure requirements before delivery.
 
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
+
+Before drafting messages, tickets, PR descriptions or comments on my behalf, read and apply ~/.claude/memory/feedback_write_as_me.md.
 
 When installed as the harness plugin, use `harness:<skill-or-agent>` for its skills and agents (for example `/harness:pimp-my-code`, `/harness:create-pr`). The local policy and permissions remain required; plugin installation alone grants no additional authority.
 
@@ -20,7 +22,7 @@ Guard context: read relevant files/ranges and load task-specific references on d
 
 ## Engineering conventions
 
-Prefer small maintainable changes and existing contracts/patterns (DRY, SOLID, YAGNI, KISS). Subtract before adding: remove dead code, redundant guards, unnecessary abstractions and repeated instructions first. Build for observed requirements, not speculative edge cases; preserve required behavior and safeguards, verify regressions. Validate at boundaries; trust validated values. Fail fast on missing required config, no silent defaults. Fix root causes. Add migrations rather than editing existing ones; scope dependencies, lockfiles and refactors. Comments explain non-obvious reasoning, usually in one line.
+Prefer small maintainable changes and existing contracts/patterns (DRY, SOLID, YAGNI, KISS). Subtract before adding: remove dead code, redundant guards, unnecessary abstractions and repeated instructions first. Build for observed requirements, not speculative edge cases; preserve required behavior and safeguards, verify regressions. Validate at boundaries; trust validated values. Fail fast on missing required config, no silent defaults. Fix root causes. Add migrations rather than editing existing ones; scope dependencies, lockfiles and refactors. Require self-documenting code: intention-revealing identifiers, domain vocabulary and cohesive abstractions. Encode invariants in types, validation and tests. Comments document irreducible rationale, not mechanics; preserve semantic annotations and required documentation.
 
 ## Execution depth
 
