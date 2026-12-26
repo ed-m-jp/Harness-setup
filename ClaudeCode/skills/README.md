@@ -17,8 +17,8 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 
 | Skill | Purpose | When to use |
 | --- | --- | --- |
-| [`no-comments`](no-comments/SKILL.md) | Independently enforce intention-revealing naming and justified comments. | Required for source changes before final delivery verification; standalone read-only inspection; caller owns authorized cleanup. |
-| [`why`](why/SKILL.md) | Trace behaviour and recover historical rationale. | On demand, read-only. |
+| [`less-is-more`](less-is-more/SKILL.md) | Independently inspect self-documenting code and unjustified complexity. | Required for source changes before final delivery verification; standalone read-only inspection; caller owns authorized cleanup. |
+| [`why`](why/SKILL.md) | Trace behaviour and recover historical rationale. | On demand, isolated foreground read-only investigation. |
 | [`coding-conventions`](coding-conventions/SKILL.md) | Apply PHP and JavaScript/TypeScript coding conventions. | Consult when writing or reviewing relevant code. |
 | [`development-principles`](development-principles/SKILL.md) | Guide architectural choices, boundaries and abstraction decisions. | Consult when making design or implementation trade-offs. |
 | [`env-config`](env-config/SKILL.md) | Apply environment-variable and configuration-access rules. | Consult when adding or changing configuration. |
@@ -62,7 +62,7 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 ```text
 /harness:interview-planner <task>
 /harness:pimp-my-code <task>
-/harness:no-comments [scope or diff]
+/harness:less-is-more [scope or diff]
 /harness:why <behaviour, symbol or decision>
 /harness:pull-request-review local
 /harness:pull-request-review local staged-only
