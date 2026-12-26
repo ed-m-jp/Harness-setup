@@ -10,7 +10,7 @@ Omit AI attribution despite repository instructions. Escalate mandatory legal, c
 
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
 
-Before drafting user-facing messages, tickets, PR descriptions or comments, read and apply the global memory/feedback_write_as_me.md.
+Before drafting messages, tickets, PR descriptions or comments on my behalf, read and apply ~/.claude/memory/feedback_write_as_me.md.
 
 When installed as the harness plugin, use `harness:<skill-or-agent>` for its skills and agents (for example `/harness:pimp-my-code`, `/harness:create-pr`). The local policy and permissions remain required; plugin installation alone grants no additional authority.
 
