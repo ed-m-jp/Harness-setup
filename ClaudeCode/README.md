@@ -19,7 +19,7 @@ python3 --version
 command -v flock timeout jq
 ```
 
-Verify the same commands resolve inside the Claude Code session. Install Python 3.9+, Git and authenticated gh separately if missing. Do not assume the remaining harness workflows are macOS-compatible merely because the watcher fixtures pass.
+Verify the same commands resolve inside the Claude Code session. The branch/PR guard requires Python and blocks on hook failure; repair missing dependencies before continuing. It recognises common literal command forms, not arbitrary shell programs (including here-documents, substitutions and wrappers); unsupported syntax is outside its scope. A prior skill load never establishes current task authority. Browser installation and external publication require separate approval; reconcile old broad npm/npx, Linear and Chrome DevTools grants in the effective configuration. Install Python 3.9+, Git and authenticated gh separately if missing. Do not assume the remaining harness workflows are macOS-compatible merely because the watcher fixtures pass.
 
 For local isolated testing, from repository root:
 

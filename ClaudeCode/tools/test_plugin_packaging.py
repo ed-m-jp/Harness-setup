@@ -129,13 +129,58 @@ class PluginPackaging(unittest.TestCase):
                     self.assertIsNotNone(match, hook['command'])
                     self.assertTrue((ROOT / match[1]).is_file())
                     actual.append((event, group.get('matcher'), hook.get('if'), match[1]))
-                    if match[1].endswith('qa-browser-lifecycle.py') and event == 'PreToolUse':
+                    if event == 'PreToolUse' and match[1].endswith(('qa-browser-lifecycle.py', 'guard-branch-pr-create.sh')):
                         self.assertEqual(hook['onFailure'], 'block')
         self.assertEqual(len(actual), 11)
         self.assertEqual(len(set(actual)), len(actual))
         for event in ('SubagentStart', 'SubagentStop'):
             self.assertTrue(any(e == event and re.fullmatch(m, 'harness:qa-agent')
                                 for e, m, _, _ in actual if m))
+
+    def test_guard_command_forms_and_failures(self):
+        hook = ROOT / 'hooks/guard-branch-pr-create.sh'
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, HOME=tmp, CLAUDE_PLUGIN_ROOT=tmp)
+            def call(command):
+                return subprocess.run(['bash', str(hook)], text=True, capture_output=True,
+                                      input=json.dumps({'tool_input': {'command': command}}), env=env)
+            for command in ('git switch -c feature', 'git -C ./app switch -c feature',
+                            'git checkout -b feature', 'git branch feature',
+                            'git worktree add -b feature /tmp/feature',
+                            'gh pr create --draft', 'gh -R a/b pr create --draft',
+                            'gh api repos/a/b/pulls -f title=feature',
+                            'gh api --method POST repos/a/b/pulls',
+                            'git status && gh pr create --draft',
+                            'git status\ngh pr create --draft', 'gt submit'):
+                with self.subTest(command=command):
+                    result = call(command)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)['hookSpecificOutput']['permissionDecision'], 'deny')
+            for command in ('git status', 'git branch --list', 'git switch main',
+                            'gh api --method GET repos/a/b/pulls -f state=open',
+                            'gh api repos/a/b/pulls', "printf 'gh pr create --draft'",
+                            'gh pr view 12'):
+                with self.subTest(command=command):
+                    result = call(command)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, '')
+            for payload in ('not json', '{}', '{"tool_input":{"command":null}}'):
+                result = subprocess.run(['bash', str(hook)], text=True, input=payload,
+                                        capture_output=True, env=env)
+                self.assertEqual(result.returncode, 2)
+                self.assertTrue(result.stderr)
+            missing = subprocess.run(['/bin/bash', str(hook)], text=True,
+                                     capture_output=True, env=dict(env, PATH=tmp))
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn('requires Python', missing.stderr)
+
+    def test_scoped_preapprovals(self):
+        for name in ('playwright-cli', 'qa-planner'):
+            fields = (ROOT / 'skills' / name / 'SKILL.md').read_text().split('---')[1]
+            for grant in ('Bash(npm:*)', 'Bash(npx:*)', 'mcp__linear__*'):
+                self.assertNotIn(grant, fields)
+        project = json.loads((ROOT / 'projectSetting/settings.json').read_text())
+        self.assertNotIn('mcp__chrome-devtools__*', project['permissions']['allow'])
 
     def test_guard_uses_exact_plugin_path(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,7 +2,7 @@
 name: qa-planner
 description: Plan and execute behaviour-driven QA for a task, local changes or an existing PR. Use standalone or delegated; dispatch fresh independent QA agents and collect current evidence before delivery.
 argument-hint: '[ticket, task or PR]'
-allowed-tools: Bash(gh pr list:*) Bash(gh pr view:*) Bash(gh pr diff:*) Bash(git status:*) Bash(git diff:*) Bash(git rev-parse:*) Read Grep Glob Agent WebFetch AskUserQuestion mcp__linear__*
+allowed-tools: Bash(gh pr list:*) Bash(gh pr view:*) Bash(gh pr diff:*) Bash(git status:*) Bash(git diff:*) Bash(git rev-parse:*) Read Grep Glob Agent WebFetch AskUserQuestion
 ---
 
 # QA orchestrator
