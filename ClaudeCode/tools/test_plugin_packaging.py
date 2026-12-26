@@ -51,6 +51,14 @@ class PluginPackaging(unittest.TestCase):
         self.assertIn('uncommented', readability)
         self.assertIn('harness:why', readability)
         self.assertIn('fresh independent native Agent', readability)
+        self.assertIn('harness:pr-reviewer in explicit readability mode', readability)
+        self.assertIn('introduced or worsened violations', readability)
+        self.assertIn('subjective naming preferences', readability)
+        reviewer = (ROOT / 'agents/pr-reviewer.md').read_text()
+        self.assertIn('Explicit readability mode:', reviewer)
+        self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/no-comments/SKILL.md', reviewer)
+        routing = (skills / 'who-should-it-be/SKILL.md').read_text()
+        self.assertIn('Edge-case and readability: same agent, native Agent model `sonnet`, effort `high`', routing)
 
     def test_review_domains(self):
         review = ROOT / 'skills/pull-request-review'
