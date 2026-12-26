@@ -13,7 +13,7 @@ Read only when the QA report requires or selects visual evidence. Prepare before
 
 Only when a reviewer would otherwise need to hunt for a meaningful UI change, prepare an offline derivative of a selected, already verified QA screenshot. Do not reopen a browser, reproduce state, inject code or ask QA to annotate. This is presentation, not additional QA or new evidence. Keep the original unchanged and available; record the derivative path and its original artifact/scenario mapping in the delivery handoff.
 
-- Inspect the original and use actual image-pixel coordinates (not browser CSS coordinates). Choose one or a few visible targets. Short plain British English labels; amber `changed` for new/changed UI, blue `existing` for relevant retained UI. Use descriptive labels, never credentials, account data or page URLs.
+- Inspect the original, verify its actual image dimensions and use actual image-pixel coordinates (not browser CSS coordinates). If target placement is uncertain, use the original screenshot. Choose one or a few visible targets. Short plain British English labels; amber `changed` for new/changed UI, blue `existing` for relevant retained UI. Use descriptive labels, never credentials, account data or page URLs.
 - If Python already has optional Pillow 10.1+ with font support, run the bundled helper with the actual selected path and one `--mark X Y W H KIND LABEL` per target. Quote paths and labels as data. Example coordinates are illustrative:
 
 ```bash
@@ -24,4 +24,5 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/create-pr/tools/annotate.py" \
 ```
 
 - The helper creates a sibling `-annotated.png` without overwriting, cropping or rescaling the original, adding outlines, numbered badges and a separate label legend. It does not add URLs. Metadata removal is not redaction: both original and derivative must be safe to share. Never use annotation to conceal failures or sensitive content.
+- For narrow or mobile screenshots, use the original if the annotation legend materially reduces UI readability.
 - Read the resulting image and compare it with the original before selecting it: targets, numbers, labels and context must be accurate and legible, with no important UI obscured. Use the original instead if marks do not fit, the derivative is misleading, too large, cannot be inspected, or the helper/dependency is unavailable. No automatic installation, browser fallback or repeated attempts. For delivery select the derivative *instead of* the original only if it retains all required visual evidence; preserve the original privately. Identify the attachment as annotated in its caption. Revalidate attachment selection before Git mutation.
