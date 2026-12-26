@@ -151,7 +151,12 @@ class PluginPackaging(unittest.TestCase):
                             'gh api repos/a/b/pulls -f title=feature',
                             'gh api --method POST repos/a/b/pulls',
                             'git status && gh pr create --draft',
-                            'git status\ngh pr create --draft', 'gt submit'):
+                            'git status\ngh pr create --draft', 'gt submit',
+                            'git status # Check working tree\ngh pr create --draft',
+                            'git status\n# a comment\ngit switch -c feature',
+                            'printf abc#def; git switch -c feature',
+                            'printf "# literal"; gh pr create --draft',
+                            r'printf \#; gh pr create --draft'):
                 with self.subTest(command=command):
                     result = call(command)
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -159,7 +164,10 @@ class PluginPackaging(unittest.TestCase):
             for command in ('git status', 'git branch --list', 'git switch main',
                             'gh api --method GET repos/a/b/pulls -f state=open',
                             'gh api repos/a/b/pulls', "printf 'gh pr create --draft'",
-                            'gh pr view 12'):
+                            'gh pr view 12', "printf '%s\\n' '&&' 'gh' 'pr' 'create'",
+                            'printf "%s\\n" ";" "gh" "pr" "create"',
+                            "printf '%s\\n' '#' 'gh' 'pr' 'create'", 'printf abc#def',
+                            '# gh pr create --draft\ngit status', r'printf \; gh pr create'):
                 with self.subTest(command=command):
                     result = call(command)
                     self.assertEqual(result.returncode, 0, result.stderr)

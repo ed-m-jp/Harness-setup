@@ -7,24 +7,29 @@ import shlex
 import sys
 
 
-SEPARATORS = frozenset(';&|()\n')
 GIT_VALUE_OPTIONS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace',
                      '--config-env', '--super-prefix'}
 GH_VALUE_OPTIONS = {'-R', '--repo', '--hostname'}
 
 
+SHELL_TOKEN = re.compile(
+    r"(?P<space>[ \t\r]+)|(?P<comment>\#[^\n]*)|(?P<separator>[;&|()\n]+)"
+    r"|(?P<word>(?:'[^']*'|\"(?:\\[\s\S]|[^\"\\])*\"|\\[\s\S]|[^ \t\r\n;&|()'\"\\])+)")
+
+
 def commands(source):
-    lexer = shlex.shlex(source, posix=True, punctuation_chars=';&|()\n')
-    lexer.whitespace = ' \t\r'
-    lexer.whitespace_split = True
     current = []
-    for token in lexer:
-        if token and all(char in SEPARATORS for char in token):
-            if current:
-                yield current
-                current = []
-        else:
-            current.append(token)
+    offset = 0
+    while offset < len(source):
+        token = SHELL_TOKEN.match(source, offset)
+        if token is None:
+            raise ValueError('unsupported shell syntax')
+        offset = token.end()
+        if token.lastgroup == 'word':
+            current.extend(shlex.split(token.group(), comments=False))
+        elif token.lastgroup == 'separator' and current:
+            yield current
+            current = []
     if current:
         yield current
 
