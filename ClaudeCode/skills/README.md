@@ -1,6 +1,6 @@
 # Skill catalogue
 
-A human-readable reference to the 21 active Claude Code skills in this harness. See the [setup guide](../README.md) for installation and the [global policy](../CLAUDE.md) for authority and execution rules.
+A human-readable reference to the 23 active Claude Code skills in this harness. See the [setup guide](../README.md) for installation and the [global policy](../CLAUDE.md) for authority and execution rules.
 
 The links below open each skill's authoritative `SKILL.md`. Invocation guidance describes intended usage, not additional permissions or guaranteed automatic dispatch. Explicit-only skills have model invocation disabled; other skills may be selected when relevant, subject to their own rules and the caller's authority.
 
@@ -17,6 +17,8 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 
 | Skill | Purpose | When to use |
 | --- | --- | --- |
+| [`no-comments`](no-comments/SKILL.md) | Independently enforce intention-revealing naming and justified comments. | Required for source changes before final delivery verification; standalone inspection or authorized cleanup. |
+| [`why`](why/SKILL.md) | Trace behaviour and recover historical rationale. | On demand, read-only. |
 | [`coding-conventions`](coding-conventions/SKILL.md) | Apply PHP and JavaScript/TypeScript coding conventions. | Consult when writing or reviewing relevant code. |
 | [`development-principles`](development-principles/SKILL.md) | Guide architectural choices, boundaries and abstraction decisions. | Consult when making design or implementation trade-offs. |
 | [`env-config`](env-config/SKILL.md) | Apply environment-variable and configuration-access rules. | Consult when adding or changing configuration. |
@@ -60,6 +62,8 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 ```text
 /harness:interview-planner <task>
 /harness:pimp-my-code <task>
+/harness:no-comments [scope or diff]
+/harness:why <behaviour, symbol or decision>
 /harness:pull-request-review local
 /harness:pull-request-review local staged-only
 /harness:pull-request-review <PR URL>
@@ -72,6 +76,6 @@ The links below open each skill's authoritative `SKILL.md`. Invocation guidance 
 /harness:handoff [optional next-session focus]
 ```
 
-Authorized delivery at any depth coordinates workflow, testing, local independent review, QA and create-pr; Deep requires an approved plan, and selected steps respect their scope. Multi-PR coordination and delegated runs use the on-demand coordination Grimoire; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).
+Authorized delivery at any depth coordinates workflow, readability inspection, testing, local independent review, QA and create-pr; Deep requires an approved plan, and selected steps respect their scope. Multi-PR coordination and delegated runs use the on-demand coordination Grimoire; the watcher handles actionable feedback under standing permission. Human ready/merge authority remains unchanged. For historical metrics and controlled evaluation, see the [evaluation usage guide](../../evaluation/USAGE.md).
 
 This catalogue is documentation only. Keep it in sync when skills are added, renamed or retired; do not import it into always-loaded agent instructions.

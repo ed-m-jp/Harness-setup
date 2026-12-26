@@ -20,7 +20,7 @@ class PluginPackaging(unittest.TestCase):
         self.assertEqual(market['plugins'][0]['source'], './ClaudeCode')
         self.assertEqual(market['plugins'][0]['name'], manifest['name'])
         self.assertNotIn('version', market['plugins'][0])
-        self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 21)
+        self.assertEqual(len(list(ROOT.glob('skills/*/SKILL.md'))), 23)
         handoff = ROOT / 'skills/handoff/SKILL.md'
         self.assertTrue(handoff.is_file())
         fields = handoff.read_text().split('---')[1]
@@ -36,7 +36,21 @@ class PluginPackaging(unittest.TestCase):
         for name in ('local/settings.example.json', 'projectSetting/settings.json'):
             self.assertNotIn('hooks', json.loads((ROOT / name).read_text()))
         settings = json.loads((ROOT / 'local/settings.example.json').read_text())
-        self.assertEqual(settings['attribution'], {'commit': '', 'pr': ''})
+        self.assertIs(settings['attribution'], False)
+
+    def test_readability_and_rationale_contracts(self):
+        skills = ROOT / 'skills'
+        for name in ('no-comments', 'why'):
+            skill = skills / name / 'SKILL.md'
+            self.assertTrue(skill.is_file())
+            self.assertIn('\nname: ' + name + '\n', skill.read_text())
+        for name in ('pimp-my-code', 'create-pr', 'pr-watch-handler'):
+            text = (skills / name / 'SKILL.md').read_text()
+            self.assertIn('harness:no-comments PASS', text)
+        readability = (skills / 'no-comments/SKILL.md').read_text()
+        self.assertIn('uncommented', readability)
+        self.assertIn('harness:why', readability)
+        self.assertIn('fresh independent native Agent', readability)
 
     def test_review_domains(self):
         review = ROOT / 'skills/pull-request-review'
