@@ -7,24 +7,29 @@ import shlex
 import sys
 
 
-SEPARATORS = frozenset(';&|()\n')
 GIT_VALUE_OPTIONS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace',
                      '--config-env', '--super-prefix'}
 GH_VALUE_OPTIONS = {'-R', '--repo', '--hostname'}
 
 
+SHELL_TOKEN = re.compile(
+    r"(?P<space>[ \t\r]+)|(?P<comment>\#[^\n]*)|(?P<separator>[;&|()\n]+)"
+    r"|(?P<word>(?:'[^']*'|\"(?:\\[\s\S]|[^\"\\])*\"|\\[\s\S]|[^ \t\r\n;&|()'\"\\])+)")
+
+
 def commands(source):
-    lexer = shlex.shlex(source, posix=True, punctuation_chars=';&|()\n')
-    lexer.whitespace = ' \t\r'
-    lexer.whitespace_split = True
     current = []
-    for token in lexer:
-        if token and all(char in SEPARATORS for char in token):
-            if current:
-                yield current
-                current = []
-        else:
-            current.append(token)
+    offset = 0
+    while offset < len(source):
+        token = SHELL_TOKEN.match(source, offset)
+        if token is None:
+            raise ValueError('unsupported shell syntax')
+        offset = token.end()
+        if token.lastgroup == 'word':
+            current.extend(shlex.split(token.group(), comments=False))
+        elif token.lastgroup == 'separator' and current:
+            yield current
+            current = []
     if current:
         yield current
 
@@ -41,40 +46,34 @@ def has_option(args, options):
     for token in args:
         if token == '--':
             break
-        if token.split('=', 1)[0] in options:
-            return True
-        if any(len(flag) == 2 and token.startswith(flag) and len(token) > 2
-               for flag in options):
+        if token.partition('=')[0] in options or token[:2] in options:
             return True
     return False
 
 
 def gh_creates_pr(args):
-    method = None
+    method = endpoint = None
     fields = False
-    endpoint = None
-    index = 0
-    while index < len(args):
-        token = args[index]
-        index += 1
+    remaining = iter(args)
+    for token in remaining:
         key, eq, value = token.partition('=')
         if key in {'-X', '--method'}:
-            if not eq:
-                value = args[index]
-                index += 1
+            value = value if eq else next(remaining, None)
+            if value is None:
+                raise ValueError('missing API method')
             method = value.upper()
         elif token.startswith('-X') and len(token) > 2:
             method = token[2:].upper()
         elif key in {'-f', '-F', '--field', '--raw-field', '--input'}:
             fields = True
             if not eq:
-                index += 1
+                next(remaining, None)
         elif token.startswith(('-f', '-F')) and len(token) > 2:
             fields = True
         elif key in {'-H', '--header', '--hostname', '--cache', '-q', '--jq',
                      '-t', '--template', '-p', '--preview'}:
             if not eq:
-                index += 1
+                next(remaining, None)
         elif not token.startswith('-') and endpoint is None:
             endpoint = token
     return bool(endpoint and re.search(r'(?:^|/)repos/[^/]+/[^/]+/pulls/?(?:\?.*)?$', endpoint)
