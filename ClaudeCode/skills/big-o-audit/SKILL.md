@@ -1,6 +1,6 @@
 ---
 name: big-o-audit
-description: Codebase audit for asymptotic speed and memory issues. Use when asked to review a repo for Big O hot spots, repeated scans, N+1 patterns, unnecessary allocation or copying, full-table scans, or to produce a prioritized complexity report with evidence-backed challenge.
+description: Audit time and space complexity. Find Big-O hotspots, repeated scans, N+1 queries, full-table scans, excess allocation and copying. Challenge and prioritise findings with evidence.
 ---
 
 # Big O Audit
@@ -43,7 +43,7 @@ Resolve the requested scope and workload from available evidence. Audit read-onl
 ## Complexity Rules
 
 - Distinguish input dimensions when needed. Use names such as `n = rows`, `m = users`, `p = pages`, or `k = related records per item` instead of collapsing everything into `n`.
-- Include memory complexity when allocation, materialization, caching, buffering, or copying is central to the issue. Check actual bounds and workload assumptions before rating severity. Separate static complexity and I/O estimates from measured latency or memory; if measurements are authorized, report workload, baseline and observed variability.
+- Include memory complexity when allocation, materialization, caching, buffering, or copying is central to the issue; estimate peak extra space, including retained collections. Confirm the hot path is reachable, input can grow enough to matter and the fix reduces asymptotic growth or peak retained memory. Check actual bounds and workload assumptions before rating severity. Separate static complexity and I/O estimates from measured latency or memory; if measurements are authorized, report workload, baseline and observed variability.
 - For database, API, filesystem, and parser fan-out, describe both algorithmic complexity and round-trip or I/O count, for example: `O(n)` queries from an n+1 pattern.
 - Do not claim an asymptotic improvement when the proposed fix only changes constants. Mention constant-factor opportunities only in a brief note if the user asked for general performance feedback.
 - Prefer small fixes: pre-index with a map/set, batch requests, push filtering into the database, stream instead of materialize, reuse parsed forms, avoid duplicate sorts, or bound caches.

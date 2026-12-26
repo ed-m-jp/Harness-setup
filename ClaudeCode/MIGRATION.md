@@ -26,4 +26,6 @@ Operator-controlled one-time migration from the standalone harness to the native
 - Register the private marketplace and install/enable the plugin as described in README. Verify effective hook registration is exactly once and the old skills/agents are absent. Repeat the isolated smoke checks before real work. If an installed worktree-aware watcher cannot be reconciled, retain the standalone installation instead.
 - Rollback: stop plugin watchers/QA safely, disable the plugin, restore the backed-up standalone files and registrations and reload; do not run both. Preserve state and evidence. Reinstall or test an exact reviewed release before updating; no automatic migration of policy or permission changes.
 
+Run the read-only plugin checker described in README against the exact reviewed revision and actual installed root. Investigate runtime-file drift, missing dependencies and possible duplicate registrations; reconcile policy differences rather than overwriting local knowledge. Confirm effective values and hooks in the live session; the checker does not establish those facts.
+
 No live Claude Code or work-machine validation is implied by repository fixture CI. Keep legacy and plugin measurements separate; retain frozen evaluation pack and log actual entry point per trial.
