@@ -4,6 +4,10 @@ A private native plugin for engineering planning, implementation, independent re
 
 ## Install and update
 
+- **Fresh installation:** follow prerequisites, isolated pilot and native marketplace installation below.
+- **Migrating a standalone harness:** follow [migration guide](MIGRATION.md); use the legacy checker only for the pre-plugin inventory.
+- **Updating the plugin:** review the target commit, stop affected sessions, update natively, reconcile local policy and run the read-only plugin checker below before the live smoke checks.
+
 Requires Claude Code 2.1.354 or later (verify actual compatibility), Linux/WSL, Git, Bash 4.4+, Python 3.9+, jq, flock, timeout and authenticated gh. Devsync also needs rsync/SSH and its local config; browser QA requires compatible headed playwright-cli. Install prerequisites separately through approved procedures.
 
 macOS PR-watcher compatibility is checked separately in CI; full macOS harness support still requires the live migration pilot. The system Bash 3.2 is insufficient. With Homebrew, install the missing prerequisites as needed (`brew install bash flock jq`) and make the newer Bash, flock and a compatible timeout available on PATH **before launching Claude Code**. Keep the system timeout if available. Only if it is missing, install coreutils and append its gnubin directory rather than placing GNU utilities ahead of macOS system tools. For example, in the launch shell:
@@ -78,6 +82,20 @@ Devsync invokes the bundled script with the existing trusted per-repo config in 
 Existing detailed operational contracts, legacy installation and troubleshooting examples remain available in the [last standalone setup guide](https://github.com/ed-m-jp/Harness-setup/blob/ce8c10eb10b0d4b12d4d68085b590d333357a369/ClaudeCode/README.md). Use the current plugin skills/hooks for actual commands; do not execute the legacy copy/register instructions. The [evaluation pack](../evaluation/README.md) remains external to the installed plugin's runtime context. The standalone installation checker is retained for pre-migration comparisons, not for cache installation.
 
 ## Validation
+
+From a reviewed checkout, run the read-only plugin inventory (use the actual installed root observed in Claude Code, not a guessed cache path):
+
+```sh
+python3 ClaudeCode/tools/check_plugin_installation.py \
+  --revision <reviewed-commit-sha> \
+  --plugin-root <installed-plugin-root> \
+  --project <project-root>
+```
+
+The checker compares selected runtime files against the reviewed Git revision and reports configured plugin enablement, policy/memory drift, potential duplicate hook registrations, required binary availability, attribution configuration and optional QA/devsync prerequisites. It does not execute Claude, hooks, network commands or authentication checks. Effective runtime settings, managed overrides, live hook registration, loaded instructions and readiness remain unknown until checked in-session. Sensitive setting values are never printed. Use `--config-dir` for a non-default Claude configuration directory; `--source` selects the reviewed local Git checkout. A nonzero result requires investigation, not automated repair. Local policy/memory differences may be intentional; reconcile, do not overwrite. A zero exit is not runtime acceptance.
+
+The example `permissions.defaultMode: plan` starts sessions in Plan Mode; leave it explicitly before even a Light edit, and do not bypass it through delegation.
+
 
 Repository fixture tests cover deterministic watcher, delivery, browser lifecycle, sync, analyzer, oracle and installation logic. The plugin packaging fixture checks manifests, registration paths, agent/skill counts, absence of plugin-root settings, and the branch guard against a temporary transcript. See [migration guide](MIGRATION.md) for live compatibility and operational acceptance. No claim of live equivalence, successful installation or token savings until measured.
 
