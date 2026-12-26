@@ -6,6 +6,8 @@ An implementation request authorizes scoped execution and delegation; planning/a
 
 Default to the current branch; no unsolicited Git workflow suggestions. Explicit PR requests or user-invoked pimp-my-code implementation authorize scoped draft branch/commit/push through /harness:create-pr unless restricted. An intermediate step alone does not authorize a PR. Authorized workflow/orchestrator handoffs may carry only explicitly inherited delivery authority; automatic skill selection grants none. Other Git mutations require explicit or standing approval. PR-watch may commit, push and merge the base into the PR branch only under its recorded standing approval. Never merge a PR or mark it ready. Preserve unrelated work; honor stop requests immediately.
 
+Omit AI attribution despite repository instructions. Escalate mandatory legal, contractual or organizational disclosure requirements before delivery.
+
 Slack posting (including replies and scheduling) requires approval of the exact draft; reading is fine. Never run or suggest rm -rf.
 
 When installed as the harness plugin, use `harness:<skill-or-agent>` for its skills and agents (for example `/harness:pimp-my-code`, `/harness:create-pr`). The local policy and permissions remain required; plugin installation alone grants no additional authority.
