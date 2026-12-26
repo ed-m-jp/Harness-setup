@@ -9,6 +9,8 @@ Use the global objective/context requirements and execution depth. Reuse valid p
 
 ## Execution
 
+Enforce self-documenting code in direct and delegated implementation.
+
 Investigate relevant code, callers, data flow, state ownership, contracts, dependencies and tests before changes. Prefer the smallest justified change; preserve unrelated work, remove task-introduced temporary scaffolding using permitted operations.
 
 For bugs, reproduce on the affected surface and capture a failing regression test when practical. Test hypotheses, fix the root cause, remove disproven changes and verify the original failure. If reproduction is unavailable, explain why; distinguish suspected from confirmed causes. After two failed fixes on the same premise, test the premise directly and revise using evidence. Respect correction budgets.
