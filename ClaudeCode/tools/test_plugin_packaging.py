@@ -47,9 +47,8 @@ class PluginPackaging(unittest.TestCase):
         for name in ('pimp-my-code', 'create-pr', 'pr-watch-handler'):
             text = (skills / name / 'SKILL.md').read_text()
             self.assertIn('harness:less-is-more PASS', text)
-            self.assertIn('actual forked harness:less-is-more skill', text)
-            self.assertIn('observed independent execution', text)
-            self.assertIn('never self-certify', text)
+            self.assertIn('invoke the actual native fork', text)
+            self.assertIn('Never self-certify', text)
         readability = (skills / 'less-is-more/SKILL.md').read_text()
         self.assertIn('uncommented', readability)
         self.assertIn('harness:why', readability)
@@ -100,6 +99,15 @@ class PluginPackaging(unittest.TestCase):
         grimoire = skill.parent / 'grimoire/coordination.md'
         self.assertTrue(grimoire.is_file())
         self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/pimp-my-code/grimoire/coordination.md', skill.read_text())
+
+    def test_watcher_recovery_reference(self):
+        shared = ROOT / 'skills/pr-watch-handler/grimoire/recovery.md'
+        self.assertTrue(shared.is_file())
+        for name in ('create-pr', 'pr-watch-handler'):
+            caller = (ROOT / 'skills' / name / 'SKILL.md').read_text()
+            self.assertIn('${CLAUDE_PLUGIN_ROOT}/skills/pr-watch-handler/grimoire/recovery.md', caller)
+        self.assertIn('start-if-idle', shared.read_text())
+        self.assertIn('rearm-if-idle', shared.read_text())
 
     def test_model_allocation(self):
         assignments = {
