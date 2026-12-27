@@ -1,0 +1,8 @@
+# Conditional watcher recovery
+
+Read only for unavailable/unarmed expected monitoring after verified delivery or a handled round, or explicit operator recovery. Not a grant of authority. Verify exact PR URL, open state, checkout/head and applicable standing permission; do not infer authority from delivery, wake or status. A successful push/create or silent hook is not proof of arming.
+
+- Check the exact PR's status using `bash "${CLAUDE_PLUGIN_ROOT}/hooks/pr-watch.sh" status` after asynchronous registration. Missing, busy, inconsistent or unavailable status is unconfirmed, not permission to reset state. Preserve active owners, stop requests and exhausted windows. Never rearm unresolved work simply to repeat it.
+- For a known eligible unarmed watch, request `rearm-if-idle <verified-url>` using the bundled script. Only for an authorized newly created PR with verified absence of prior state and no stop request, use `start-if-idle <verified-url>`. The command and asynchronous registration check eligibility under the state lock.
+- Recheck exact status after registration has had a chance to complete, including when conditional recovery is refused. Preserve a newly registered owner or stop; do not blindly retry. Ordinary `start` and `rearm` may clear stale ownership or stopped state and are reserved for explicit operator direction. Only an explicit user request may start a fresh window using `restart <url>`; retain notification history.
+- Recorded ownership is not proof of live polling. Report unavailable/unconfirmed monitoring separately from successful PR delivery. Never rearm unrelated pushes or metadata-only edits.
