@@ -128,7 +128,7 @@ jobs:
           persist-credentials: false
       - name: Run local Git and installation fixtures
         working-directory: ClaudeCode/tools
-        run: python3 -m unittest -v test_check_installation
+        run: python3 -m unittest -v test_check_installation test_check_plugin_installation
 
   plugin-packaging:
     name: Plugin packaging
